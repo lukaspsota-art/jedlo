@@ -1,0 +1,35 @@
+[
+ {
+  "kluc": "sušené kaki",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 274,
+  "bielkoviny": 1.4,
+  "tuky": 0.6,
+  "sacharidy": 73.4,
+  "g_za_ks": 34,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 2.5,
+  "vlaknina": 14.5,
+  "sodik": 2,
+  "balenie_g": 200,
+  "balenie_popis": "200 g"
+ },
+ {
+  "kluc": "višňový džús",
+  "oddelenie": "Nápoje",
+  "alergeny": [],
+  "kcal": 58,
+  "bielkoviny": 0.4,
+  "tuky": 0.1,
+  "sacharidy": 14,
+  "hustota": 1.05,
+  "meso": false,
+  "cena100": 0.3,
+  "vlaknina": 0,
+  "sodik": 3,
+  "balenie_g": 1000,
+  "balenie_popis": "1 l"
+ }
+]

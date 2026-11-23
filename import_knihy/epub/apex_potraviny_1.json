@@ -1,0 +1,34 @@
+[
+ {
+  "kluc": "tapioková múka",
+  "oddelenie": "Pečenie a sladké",
+  "alergeny": [],
+  "kcal": 358,
+  "bielkoviny": 0.2,
+  "tuky": 0,
+  "sacharidy": 88.7,
+  "hustota": 0.55,
+  "meso": false,
+  "cena100": 0.9,
+  "vlaknina": 0.9,
+  "sodik": 1,
+  "balenie_g": 500,
+  "balenie_popis": "500 g"
+ },
+ {
+  "kluc": "ovsený jogurt",
+  "oddelenie": "Chladené",
+  "alergeny": [],
+  "kcal": 82,
+  "bielkoviny": 1.2,
+  "tuky": 3,
+  "sacharidy": 11.5,
+  "hustota": 1.03,
+  "meso": false,
+  "cena100": 0.8,
+  "vlaknina": 1,
+  "sodik": 40,
+  "balenie_g": 400,
+  "balenie_popis": "400 g"
+ }
+]

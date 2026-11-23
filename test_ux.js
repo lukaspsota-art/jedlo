@@ -202,7 +202,7 @@ ok("dialóg ponúka hotové predvoľby vrátane rozvrhu používateľa (Ne/Ut/Pi
   app.otvorRozvrh();
   const h = app.document.getElementById("rozvrh-body").innerHTML;
   ["ja", "2x", "tv", "1x", "4x", "denne"].forEach(id =>
-    assert.ok(h.includes("pouziRozvrh('" + id + "')"), "chýba predvoľba " + id));
+    assert.ok(h.includes('data-id="' + id + '" onclick="pouziRozvrh(this.dataset.id)"'), "chýba predvoľba " + id)); // kolo 12: id cez data-id, nie v kóde
   const ja = app.ROZVRHY_PRED.find(r => r.id === "ja");
   assert.strictEqual(JSON.stringify(app.hraniceNaBloky(ja.hranice)), "[[0,1],[2,3,4],[5,6]]");
 });
@@ -394,7 +394,7 @@ ok("picker v pláne hľadá aj podľa suroviny a ukáže ktorá sedí", () => {
 nadpis("\nV2 — hľadanie: tvar slova, synonymá, vylúčenie, relevancia, výrobky");
 // karty, ktoré pribudli v mriežke po poslednom renderGrid (fake DOM innerHTML="" deti nemaže)
 const novyGrid = app => { const g = app.document.getElementById("grid"), od = g.children.length;
-  return () => { const mapa = new Map(app.RECEPTY.map(r => [app.escHtml(r.nazov), r]));
+  return () => { const mapa = new Map(app.RECEPTY.map(r => [app.sadzba(app.escHtml(r.nazov)), r]));
     return g.children.slice(od).map(c => mapa.get((c.innerHTML.match(/<h3>(.*?)<\/h3>/) || [])[1])); }; };
 const hladaj = (app, q) => app.RECEPTY.filter(r => app.prejdeProfil(r) && app.hladaSedi(r, app.bezDia(q)));
 const textReceptu = r => r.nazov + " " + (r.ingrediencie || []).map(i => i.nazov).join(" ") + " " + (r.tagy || []).join(" ");
@@ -459,7 +459,8 @@ ok("zakázané „zeler“ neblokuje zeleninu, „mäso“ maslo — pravé zhod
   assert.ok(!skus("kura", "Kurkuma") && skus("kura", "Kurča celé"), "kura");
   // na reálnych dátach: zeler neblokuje nič bez zeleru/celeru (do v33 443 receptov, z toho 344 len cez zeleninu)
   app.S.profil.zakazane = "zeler";
-  const zle = app.RECEPTY.filter(r => app.zakazaneChyta(r) && !/zeler|celer/.test(app.bezDia(textReceptu(r))));
+  // od 8. 10. platí aj alergén zeler (vývar, Vegeta, bujón) — to je pre alergika správne, chybou je len zelenina
+  const zle = app.RECEPTY.filter(r => app.zakazaneChyta(r) && !/zeler|celer/.test(app.bezDia(textReceptu(r))) && !app.alergenyReceptu(r).includes("zeler"));
   app.S.profil.zakazane = "";
   assert.strictEqual(zle.length, 0, "zeler zablokoval: " + zle.slice(0, 3).map(r => r.nazov).join(", "));
 });
@@ -509,12 +510,12 @@ ok("prázdny výsledok: rada, skutočný <button> a priznanie vypnutých zdrojov
   assert.ok(/\d+ recept(y|ov)? (je|sú) vo vypnutých zdrojoch/.test(em), "nepriznal vypnutý zdroj: " + em);
   assert.ok(/menej slov/.test(em), "chýba rada");
 });
-ok("picker „Aké jedlo?“ za 8 riadkami ponúkne „Zobraziť všetky (N)“", () => {
+ok("picker „Aké jedlo?“ za 30 riadkami ponúkne „Zobraziť všetky (N)“", () => {
   const app = novy();
   app.pickSearchInput("kura");
   const box = app.document.getElementById("pick-search-results");
   const n = (box.innerHTML.match(/class="plan-cell"/g) || []).length, m = box.innerHTML.match(/Zobraziť všetky \((\d+)\)/);
-  assert.ok(n === 8 && m && +m[1] > 100, `riadkov ${n}, tlačidlo ${m && m[0]}`);
+  assert.ok(n === 30 && m && +m[1] > 100, `riadkov ${n}, tlačidlo ${m && m[0]}`);
   app.pickSearchInput("kura", true);
   assert.strictEqual((box.innerHTML.match(/class="plan-cell"/g) || []).length, +m[1], "„Zobraziť všetky“ neukázalo všetky");
 });
@@ -721,6 +722,41 @@ ok("_rozbal prepustí hotové dáta a rozbalí base64 reťazec", () => {
     "base64 DEFLATE sa musí rozbaliť na pôvodné dáta");
 });
 
+// ─────────────────────────────────────────────────────────── v32 „Čo uvarím z toho, čo mám"
+nadpis("v32 — „🍳 Čo uvarím z toho, čo mám“");
+const receptDoma = (id) => ({ id, nazov: id, kategoria: "Hlavné jedlo", kuchyna: "", porcie: 2, kcal_na_porciu: 400,
+  postup: [], tagy: [], ingrediencie: [
+    { nazov: "Vajcia", mnozstvo: 4, jednotka: "ks" }, { nazov: "Syr", mnozstvo: 100, jednotka: "g" },
+    { nazov: "Soľ", mnozstvo: null, jednotka: "" }, { nazov: "Čierne korenie", mnozstvo: 1, jednotka: "g" },
+    { nazov: "Olivový olej", mnozstvo: 2, jednotka: "PL" }] });
+ok("skloňovanie („vajce“ = Vajcia) a soľ/korenie/olej sa nerátajú ako chýbajúce", () => {
+  const app = novy();
+  const s = app.skoreReceptu(receptDoma("doma-1"), ["vajce", "syr"]);
+  assert.deepStrictEqual([s.mame, s.spolu, s.chyba.length], [2, 2, 0], JSON.stringify(s));
+});
+ok("na čele je recept, ktorý uvaríš hneď; žiadny kúpený výrobok ani nápoj", () => {
+  const app = novy();
+  const z = app.coUvarim(["zemiaky", "vajce", "mlieko", "muka", "maslo"]);
+  assert.ok(z.length && z[0].chyba.length === 0, "prvý výsledok musí mať 0 chýbajúcich");
+  const zle = z.filter(x => app.jeVyrobok(x.r) || x.r.kategoria === "Nápoj" || x.r.kategoria === "Kokteil");
+  assert.strictEqual(zle.length, 0, "vo výsledkoch: " + zle.slice(0, 3).map(x => x.r.nazov).join(", "));
+});
+ok("radenie: menej chýbajúcich vyššie, pri zhode viac využitých surovín", () => {
+  const z = novy().coUvarim(["vajcia", "syr", "paprika", "cestoviny", "cibula"]);
+  for (let i = 1; i < z.length; i++) {
+    const a = z[i - 1], b = z[i];
+    assert.ok(a.chyba.length < b.chyba.length || (a.chyba.length === b.chyba.length && a.mame >= b.mame),
+      `poradie ${i}: ${a.r.nazov} (${a.mame}/${a.chyba.length}) pred ${b.r.nazov} (${b.mame}/${b.chyba.length})`);
+  }
+});
+ok("„+ do nákupu“ pridá len to, čo naozaj chýba (bez soli a korenia)", () => {
+  const app = novy();
+  vloz(app, receptDoma("doma-2"));
+  app.S.domaNakup = "vajce"; app.S.nakupManual = []; // v34: jeden zoznam „mám doma"
+  app.pridajChybajuceDoNakupu("doma-2");
+  assert.deepStrictEqual(app.S.nakupManual.map(m => m.nazov), ["Syr"]);
+});
+
 // ─────────────────────────────────────────────────────────── audit 30. 9. — Balík 1
 nadpis("\nAudit 30. 9. — synchronizácia, vlastný recept, uložené jedálničky, diéta");
 ok("bez Sync ID a prihlásenia nesvieti „Synchronizované“; offline bez zmien nesľubuje nahratie", () => {
@@ -825,7 +861,7 @@ ok("„Do plánu“ predvolí dnešok (resp. najbližší deň s prázdnym sloto
   const vybrany = () => (app.document.getElementById("pick-modal").innerHTML.match(/value="(\d)" selected/) || [])[1];
   app.pridajDoPlanu(id);
   assert.strictEqual(vybrany(), String(dnes), "predvolený deň nie je dnešok (audit: vždy Pondelok)");
-  assert.ok(app.document.getElementById("pick-modal").innerHTML.includes(app.fmtD(S.viewOd) + "–" + app.fmtD(app.pridajDni(S.viewOd, 6))),
+  assert.ok(app.document.getElementById("pick-modal").innerHTML.includes(app.rozsahTyzdnaKratko(S.viewOd)),
     "dialóg nehovorí, o ktorý týždeň ide");
   if (dnes < 6) {
     S.plan[app.datumPre(dnes)] = { Obed: [id] };
@@ -884,7 +920,7 @@ ok("bunka: kcal a B v jednom riadku, ručné porcie viditeľné, 🔒 namiesto �
   await app.generujJedalnicek(true);
   app.S.slotPpl[app.datumPre(2)] = { Obed: 3 };
   let h = app.planBunka(2, "Obed");
-  assert.ok(/<span class="pc-riadok"><button class="kc pc-btn"[^]*?<\/button><span class="pc-data">B \d+ g · 👥 3 porcie<\/span><\/span>/.test(h),
+  assert.ok(/<span class="pc-riadok"><span class="kc">[^<]*<\/span><span class="pc-data">\d+&nbsp;g&nbsp;bielk. · 👥 3 porcie<\/span><button class="rm pc-btn pc-viac"[^>]*>⋯<span class="viac-sl"> viac<\/span><\/button><\/span>/.test(h),
     "kcal, bielkoviny a porcie nie sú v jednom riadku: " + h);
   assert.ok(h.includes("pc-znova") && !h.includes("pc-zamok"), "nezamknuté jedlo nemá 🎲");
   app.prepniZamok(2, "Obed");
@@ -927,9 +963,10 @@ ok("karta bloku: „varíš v nedeľu večer“; prvý deň „preč“ nie je p
   assert.ok(!/varíš (Pondelok|Utorok|Streda|Štvrtok|Piatok|Sobota|Nedeľa)/.test(h), "hlavička bloku má „varíš Nedeľa večer“");
   // iná veľkosť porcie v jeden deň bloku = iný variant, nie čísla prvého dňa za celý blok
   app.S.planF[app.datumPre(3)] = { Raňajky: 1.15, Obed: 1.15, Večera: 1.15, Snack: 1.15 };
+  app.S.planM[app.datumPre(3)] = { Raňajky: 1.15, Obed: 1.15, Večera: 1.15, Snack: 1.15 }; // kolo 4: štítok len pri ručnej veľkosti
   app.renderPlanBloky(SL, 1450);
   h = app.document.getElementById("plan-bloky").innerHTML;
-  assert.ok((h.match(/bk-vynimka/g) || []).length >= 2 && /porcie 115 %/.test(h), "variant s inou porciou sa neukázal");
+  assert.ok((h.match(/bk-vynimka/g) || []).length >= 2 && /väčšia porcia/.test(h), "variant s inou porciou sa neukázal");
   const b = novy();
   b.S.tyzdenProfil = { [PONDELOK]: { ludia: null, prec: [0] } };
   await b.generujJedalnicek(true);
@@ -943,7 +980,7 @@ ok("sprievodca: bez „Kupované snacky“ a „Zámer“, ✨ Generovať v lepi
   assert.ok(usek.length > 500, "nenašiel som renderGenWizard");
   assert.ok(!usek.includes("kupSnack") && !usek.includes("Zámer"), "v sprievodcovi je stále voľba bez efektu");
   assert.ok(/class="btn-row akcie-lepiva"><button class="btn primary"[^>]*>✨ Generovať/.test(usek), "✨ Generovať nie je v lepivej pätičke");
-  assert.ok(/class="chips" style="flex-wrap:wrap/.test(usek), "dni bez varenia sa nezalamujú");
+  assert.ok(/class="chips" style="flex-wrap:wrap|class="mimo-riadok"/.test(usek), "dni bez varenia sa nezalamujú");
   assert.ok(/scrollTop=y\[0\]/.test(usek), "prekreslenie sprievodcu nevracia pozíciu skrolovania");
 });
 
@@ -1015,7 +1052,7 @@ ok("varenie ukáže pri kroku aj množstvá surovín a posledný krok je „✓ 
   app.document.getElementById("cook").style.setProperty = () => {};
   app.otvor(r.id); await app.spustiCook();
   const i = (r.postup || []).findIndex(k => app.krokHint(k, 1, 1, r));
-  vmB4.runInContext("cookKrok=" + i + "; ukazKrok();", app);
+  vmB4.runInContext("cookKrok=" + (i + 1) + "; ukazKrok();", app); // v34: krok 0 je „🧺 Priprav si"
   assert.ok(/krok-mn/.test(app.document.getElementById("cook-mn").innerHTML), "pri kroku chýbajú množstvá");
   vmB4.runInContext("cookKrok=cookKroky.length-1; ukazKrok();", app);
   assert.strictEqual(app.document.getElementById("cook-dalej").textContent, "✓ Hotovo");
@@ -1044,6 +1081,475 @@ ok("časovač ráta podľa hodín; ťuk na bežiaci a zavretie varenia sa najprv
   odpoved = true; await app.zavriCook();
   assert.ok(!app.document.getElementById("cook").classList.contains("open") && cas().length === 0);
   assert.strictEqual(otazok, 3);
+});
+
+// ─────────────────────────────────────────────────────────── v33 „🍸 Môj bar"
+nadpis("v33 — „🍸 Môj bar“ (čo namiešam z toho, čo mám)");
+const kokteil = (id, ing) => ({ id, nazov: id, kategoria: "Kokteil", kuchyna: "", porcie: 1, postup: [], tagy: [],
+  ingrediencie: ing.map(([nazov, mnozstvo]) => ({ nazov, mnozstvo, jednotka: mnozstvo == null ? "" : "ml" })) });
+const MOJITO = [["Biely rum", 50], ["Limetková šťava", 25], ["Cukrový sirup", 20], ["Mäta", 6], ["Sóda", 60], ["Ľad", null], ["Limetka", null]];
+ok("ľad a ozdoba bez množstva sa nerátajú; plný bar = namiešaš hneď, bez sódy chýba práve sóda", () => {
+  const app = novy(), r = vloz(app, kokteil("t-mojito", MOJITO));
+  const k = n => app.barKluc({ nazov: n });
+  const plny = new Set(MOJITO.filter(x => x[1] != null).map(x => k(x[0])));
+  assert.deepEqual(app.barSkore(r, plny).chyba, []);
+  assert.strictEqual(app.barSkore(r, plny).spolu, 5, "ľad alebo ozdoba sa započítali");
+  plny.delete(k("Sóda"));
+  assert.deepEqual(app.barSkore(r, plny).chyba, [k("Sóda")]);
+});
+ok("čo dokúpiť: vec, ktorá ako jediná chýba najviacerým drinkom, je prvá", () => {
+  const app = novy();
+  const zoz = [kokteil("t-gt", [["Gin", 50], ["Tonic", 100]]), kokteil("t-vt", [["Vodka", 50], ["Tonic", 100]]),
+    kokteil("t-gs", [["Gin", 50], ["Sóda", 100]])].map(r => vloz(app, r));
+  const k = n => app.barKluc({ nazov: n });
+  const d = app.coDokupit(zoz, new Set([k("Gin"), k("Vodka")]));
+  assert.deepEqual(d[0], [k("Tonic"), 2]);
+});
+ok("všeobecnú „Whisky“ splní bourbon, ale „Bourbon“ nesplní holá whisky; biely a tmavý rum sú dve fľaše", () => {
+  const app = novy(), k = n => app.barKluc({ nazov: n });
+  const hb = vloz(app, kokteil("t-hb", [["Whisky", 50], ["Sóda", 100]])), of = vloz(app, kokteil("t-of", [["Bourbon", 50]]));
+  assert.deepEqual(app.barSkore(hb, new Set([k("Bourbon"), k("Sóda")])).chyba, []);
+  assert.deepEqual(app.barSkore(of, new Set([k("Whisky")])).chyba, [k("Bourbon")]);
+  assert.notStrictEqual(k("Biely rum"), k("Tmavý rum"));
+});
+ok("rodina drinku podľa hlavného alkoholu; bez alkoholu = Nealko", () => {
+  const app = novy();
+  assert.strictEqual(app.zakladDrinku(kokteil("t-m", MOJITO)), "Rum");
+  assert.strictEqual(app.zakladDrinku(kokteil("t-n", [["Pomarančová šťava", 100], ["Grenadína", 10]])), "Nealko");
+});
+ok("S.bar prežije poškodený stav a názov suroviny sa v okne escapuje", () => {
+  assert.strictEqual(load({ stav: { bar: 42 } }).S.bar, "");
+  const app = novy(); vloz(app, kokteil("t-x", [['<img src=x onerror=alert(1)>', 30]]));
+  app.otvorBar();
+  const h = app.document.getElementById("bar-zoz").innerHTML;
+  assert.ok(h.includes("&lt;img") && !h.includes("<img"), "XSS cez názov suroviny");
+});
+ok("tlačidlo na Domove hovorí, koľko drinkov namiešaš hneď; prázdny bar = len pozvánka", () => {
+  const app = novy(), r = vloz(app, kokteil("t-mojito", MOJITO)), b = app.document.getElementById("bar-dom");
+  app.renderBarDom(); assert.strictEqual(b.textContent, "🍸 Môj bar — čo namiešam");
+  app.S.bar = app._barSuroviny(r).join("|"); app.renderBarDom();
+  assert.match(b.textContent, /namiešaš \d+ kokteil/);
+});
+
+console.log("\nv34 — typ stravníka a vegetarián v zmiešanej domácnosti");
+ok("dieťa v domácnosti: generátor nevidí alkohol, tatarák ani kávu; Recepty ich ďalej majú", () => {
+  const app = novy({ stravnici: [{ nazov: "A", kcal: 2000 }, { nazov: "Malý", kcal: 1400, typ: "dieta" }] });
+  const u = app.genUniverzum();
+  assert.ok(u.length > 500, "univerzum sa zrútilo: " + u.length);
+  assert.strictEqual(u.filter(r => app.nevhodneCitlivym(r)).length, 0);
+  assert.ok(app.RECEPTY.some(r => /tatar/i.test(app.bezDia(r.nazov)) && app.prejdeProfil(r)), "tatarák zmizol aj z Receptov");
+  assert.ok(!app.nevhodneCitlivym({ id: "t-zem", nazov: "Placky", ingrediencie: [{ nazov: "Korenie na pečené zemiaky" }] }), "„pečené“ ≠ pečeň");
+});
+ok("vegetarián medzi mäsožravcami: mäso v nákupe × (1 − podiel), za zvyšok tofu; plán to povie", () => {
+  const app = novy({ stravnici: [{ nazov: "Otec", kcal: 2000 }, { nazov: "Mama", kcal: 2000, veg: true }] });
+  assert.ok(Math.abs(app.vegPodiel() - 0.5) < 1e-9);
+  const r = { id: "t-gul", nazov: "Guláš", porcie: 2, ingrediencie: [{ nazov: "Hovädzie mäso", mnozstvo: 400, jednotka: "g" }, { nazov: "Cibuľa", mnozstvo: 1, jednotka: "ks" }] };
+  const ing = app.ingrediencieNaNakup(r);
+  assert.strictEqual(ing[0].mnozstvo, 200); assert.strictEqual(ing[1].mnozstvo, 1);
+  const t = ing.find(i => i.nazov === "Tofu"); assert.ok(t && t.mnozstvo === 300, JSON.stringify(t)); // tofu 1,5× (polovica bielkovín mäsa)
+  assert.match(app.vegNahradaText(r), /Mama/);
+  const v = novy({ stravnici: [{ nazov: "Otec", kcal: 2000 }, { nazov: "Mama", kcal: 2000, veg: true, typ: "" }, { nazov: "X", kcal: 2000, veg: true }] });
+  assert.ok(Math.abs(v.vegPodiel() - 2 / 3) < 1e-9);
+  const vsetci = novy({ stravnici: [{ nazov: "A", kcal: 2000, veg: true }] });
+  assert.strictEqual(vsetci.vegPodiel(), 0, "jediný (vegetariánsky) stravník nie je zmiešaná domácnosť");
+});
+
+console.log("\nv34 — import receptu (JSON-LD aj text)");
+ok("riadok suroviny: množstvo, jednotka a názov v oboch poradiach, zlomky, podľa chuti", () => {
+  const app = novy(), p = x => JSON.parse(JSON.stringify(app.parseIngRiadok(x)));
+  assert.deepStrictEqual(p("250 g hladkej múky"), { nazov: "Hladká múka", mnozstvo: 250, jednotka: "g" });
+  assert.deepStrictEqual(p("Múka hladká, 250 g"), { nazov: "Múka hladká", mnozstvo: 250, jednotka: "g" });
+  assert.deepStrictEqual(p("1 ½ lyžičky soli"), { nazov: "Soľ", mnozstvo: 1.5, jednotka: "ČL" });
+  assert.deepStrictEqual(p("0,5 l mlieka"), { nazov: "Mlieko", mnozstvo: 500, jednotka: "ml" });
+  assert.deepStrictEqual(p("soľ podľa chuti"), { nazov: "Soľ", mnozstvo: null, jednotka: "" });
+});
+ok("JSON-LD v @graph: názov, porcie, čas, suroviny, kroky a zdroj s odkazom", () => {
+  const app = novy();
+  const r = app.parseReceptImport('<script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe"],"name":"Guláš","recipeYield":["4"],"totalTime":"PT1H30M","recipeIngredient":["Cibuľa, 2 ks"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Opraž."}]}],"url":"https://www.varecha.sk/r/1"}]}</script>');
+  assert.strictEqual(r.nazov, "Guláš"); assert.strictEqual(r.porcie, 4); assert.strictEqual(r.cas, "1 h 30 min");
+  assert.deepStrictEqual([...r.postup], ["Opraž."]); assert.strictEqual(r.ingrediencie[0].mnozstvo, 2);
+  assert.strictEqual(r.zdroj_url, "https://www.varecha.sk/r/1");
+});
+ok("slovenské jednotky a 2. pád: dkg, pol, čajová lyžička, plechovka (400 g), hladkej múky → Hladká múka", () => {
+  const app = novy(), p = x => JSON.parse(JSON.stringify(app.parseIngRiadok(x)));
+  assert.deepStrictEqual([p("10 dkg masla").mnozstvo, p("10 dkg masla").jednotka, p("10 dkg masla").nazov], [100, "g", "Maslo"]);
+  assert.strictEqual(p("pol cibule").mnozstvo, 0.5);
+  assert.strictEqual(p("1 čajová lyžička cukru").jednotka, "ČL");
+  assert.deepStrictEqual([p("1 konzerva paradajok (400 g)").mnozstvo, p("1 konzerva paradajok (400 g)").jednotka], [400, "g"]);
+  assert.strictEqual(p("250 g hladkej múky").nazov, "Hladká múka");
+  assert.strictEqual(p("1 sáčok prášku do pečiva").nazov, "Prášok do pečiva");
+});
+ok("obyčajný text s nadpismi Suroviny/Postup", () => {
+  const r = novy().parseReceptImport("Palacinky\n4 porcie\nSuroviny\n250 g múky\n2 vajcia\nPostup\n1. Vymiešaj cesto.\n2. Peč.");
+  assert.strictEqual(r.nazov, "Palacinky"); assert.strictEqual(r.porcie, 4);
+  assert.strictEqual(r.ingrediencie.length, 2); assert.deepStrictEqual([...r.postup], ["Vymiešaj cesto.", "Peč."]);
+});
+
+nadpis("\nKolo 3 (8. 10.) — import, jeden hrniec, mimo domu po osobách, snack, zákazy, Späť");
+ok("import: pol kila, KL, 2 x 400 g, čas aj porcie v jednom riadku, komentáre preč, koláč bez porcií = 8", () => {
+  const app = novy(), p = x => JSON.parse(JSON.stringify(app.parseIngRiadok(x)));
+  assert.deepStrictEqual([p("pol kila zemiakov").mnozstvo, p("pol kila zemiakov").jednotka], [500, "g"]);
+  assert.strictEqual(p("1 KL soli").jednotka, "ČL");
+  assert.deepStrictEqual([p("2 x 400 g paradajok").mnozstvo, p("2 x 400 g paradajok").jednotka], [800, "g"]);
+  assert.ok(!/^Šťavo/.test(p("šťava z 1 citróna").nazov), p("šťava z 1 citróna").nazov);
+  const r = app.parseReceptImport("Kurací perkelt\nČas: 40 min   Porcie: 4\nSuroviny\n500 g kuracích pŕs\nPostup\n1. Opraž cibuľu.\nKomentáre (12)\nPrihlásiť sa");
+  assert.strictEqual(r.porcie, 4); assert.strictEqual(r.cas, "40 min");
+  assert.ok(!r.postup.some(x => /Koment|Prihl/.test(x)), JSON.stringify(r.postup));
+  const k = app.parseReceptImport("Jablkový koláč\nSuroviny\n300 g múky\n4 jablká\nPostup\n1. Upeč.");
+  assert.strictEqual(k.porcie, 8); assert.strictEqual(k.porcieOdhad, true);
+});
+ok("jeden hrniec: varenie bloku a detail rátajú obed AJ večeru (navarí sa celé, nie polovica)", async () => {
+  const app = novy({ jedenHrniec: true });
+  await app.generujJedalnicek(true);
+  const id = app.slotIds(0, "Obed")[0];
+  assert.strictEqual(app.slotIds(0, "Večera")[0], id);
+  const x = app.varenieBloku(app.denyBloku(0)).find(v => v.cid === id);
+  const ocak = ["Obed", "Večera"].reduce((a, s) => a + app.porcieSlotBlok(0, s, id) * app.pf(0, s), 0);
+  assert.deepStrictEqual([...x.sloty], ["Obed", "Večera"]);
+  assert.ok(Math.abs(x.por - ocak) < 1e-9, x.por + " vs " + ocak);
+  app.otvor(id, { di: 0, slot: "Obed" });
+  const pv = require("vm").runInContext("aktPorcie*aktVelkost", app); assert.ok(Math.abs(pv - ocak) < 0.05, pv + " vs " + ocak);
+  app.regenerujSlot(0, "Obed");
+  assert.strictEqual(app.slotIds(0, "Večera")[0], app.slotIds(0, "Obed")[0], "🎲 obeda rozbilo jeden hrniec");
+});
+ok("mimo domu po osobách: obed ostane, kým je niekto doma, a porcie sú len pre tých doma", async () => {
+  const app = novy({ osoby: 2, kcal: 2000, stravnici: [{ nazov: "Ja", kcal: 2000 }, { nazov: "Peter", kcal: 2000, mimo: "Obed" }] });
+  await app.generujJedalnicek(true);
+  assert.ok(app.slotyDna(0).includes("Obed") && app.slotyDna(5).includes("Obed"));
+  assert.strictEqual(app.cielDna(0), 2000, "cieľ hlavného stravníka sa nesmie zmenšiť");
+  const pomer = app.porcieSlot(0, "Obed") / app.porcieSlot(0, "Večera") / (app.pf(0, "Večera") / app.pf(0, "Obed"));
+  assert.ok(Math.abs(app.vahaPritomnych(0, "Obed") - 0.5) < 1e-9 && app.vahaPritomnych(5, "Obed") === 1);
+  assert.deepStrictEqual([...app.mimoMena(0, "Obed")], ["Peter"]); assert.ok(pomer > 0);
+  const b = novy({ osoby: 2, kcal: 2000, stravnici: [{ nazov: "Ja", kcal: 2000, mimo: "Obed" }, { nazov: "Peter", kcal: 2000, mimo: "Obed" }] });
+  assert.ok(!b.slotyDna(0).includes("Obed") && b.slotyDna(5).includes("Obed"), "keď sú preč všetci, obed v pracovný deň zmizne");
+  assert.ok(/mimo domu/.test(b.planBunka(0, "Obed")) && !/vyp\./.test(b.planBunka(0, "Obed")));
+});
+ok("doplnok snacku rešpektuje domácnosť (dieťa 4–6 r.): žiadna káva, celé orechy ani proteínový nápoj", () => {
+  const app = novy({ osoby: 2, kcal: 1450, stravnici: [{ nazov: "A", kcal: 1450 }, { nazov: "Ema", kcal: 1350, typ: "dieta4" }] });
+  const zle = app.RECEPTY.filter(r => r.kategoria === "Snack" && app.jeVyrobok(r)).map(r => app.snackDoplnok(r)).filter(Boolean)
+    .filter(id => !app.vhodnyPrePlan(app.receptById(id)));
+  assert.deepStrictEqual([...zle], []);
+  assert.ok(app.nevhodneMalym({ nazov: "Arašidy pražené", typ: "vyrobok", kategoria: "Snack", ingrediencie: [] }));
+});
+ok("čerstvo zostavený týždeň nehlási „Vymenil som…“ (dieťa v domácnosti, menej soli)", async () => {
+  const app = novy({ osoby: 2, kcal: 1450, menejSoli: true, stravnici: [{ nazov: "A", kcal: 1450 }, { nazov: "Ema", kcal: 1350, typ: "dieta4" }] });
+  await app.generujJedalnicek(true);
+  assert.ok(!/Vymenil/.test(app.toast._posl || ""), app.toast._posl);
+});
+ok("zákazy: „bez lepku“, „celiakia“ a „tree nuts“ sú lepok a orechy", () => {
+  const app = novy({ zakazane: "bez lepku, celiakia, tree nuts" });
+  const t = app.zakazaneTokens();
+  assert.ok(t.includes("lepok") && t.includes("orechy"), JSON.stringify(t));
+});
+ok("diéta: nespárovaná surovina „kuracích pŕs“ urobí jedlo mäsitým; tatár je pre dieťa nevhodný, tatárska omáčka nie", () => {
+  const app = novy();
+  assert.strictEqual(app.diety({ ingrediencie: [{ nazov: "Kuracích pŕs vykostených", mnozstvo: 300, jednotka: "g" }] }).veg, false);
+  assert.ok(app.nevhodneCitlivym({ id: "x1", nazov: "Losos tatár", ingrediencie: [] }));
+  assert.ok(!app.nevhodneCitlivym({ id: "x2", nazov: "Ryba s tatárskou omáčkou", ingrediencie: [] }));
+});
+ok("↩ Späť má 5 krokov: dve 🎲 sa dajú vrátiť až po pôvodné jedlo", async () => {
+  const app = novy();
+  await app.generujJedalnicek(true);
+  const p0 = app.slotIds(2, "Obed")[0];
+  app.regenerujSlot(2, "Obed"); app.regenerujSlot(2, "Obed");
+  app.vratSpat(); app.vratSpat();
+  assert.strictEqual(app.slotIds(2, "Obed")[0], p0);
+});
+
+nadpis("\nKolo 4 (9. 10.) — diabetes, farebné témy, jednotky, časovač, jeden hrniec, nákup od dneška");
+ok("🩺 diabetes: bez dezertov a sladkostí, sacharidy do 60 % energie, kúpený snack do 20 g; príloha ostáva", () => {
+  const app = novy({ diabetes: true });
+  const U = app.genUniverzum();
+  assert.ok(!U.some(r => r.kategoria === "Dezert"), "dezert v pláne diabetika");
+  // kolo 6: kúpené ovocie smie do 25 g (grep, hrozno), zelenina sa podľa % energie nevyhadzuje
+  const zle = U.filter(r => { const v = app.vyzivaReceptu(r); return v.kcal > 0 && (app.jeVyrobok(r) ? v.s > (app.snackDruh(r) === "ovocie" ? 25 : 20) : v.s * 4 / v.kcal > 0.6); });
+  assert.ok(U.some(r => app.jeVyrobok(r) && app.snackDruh(r) === "zelenina"), "zelenina ako snack pri diabete ostáva");
+  assert.strictEqual(zle.length, 0, zle.slice(0, 3).map(r => r.id).join(","));
+  assert.ok(app.vhodnyPrePlan(app.komponent("prf:ryza")), "ryža ako príloha musí ostať");
+  assert.ok(novy().genUniverzum().length > U.length);
+});
+ok("🩺 diabetes zníži podiel sacharidov v pláne a bunka ich ukáže", async () => {
+  // priemer 3 seedov: jeden týždeň je šum (20. 10.: seed bez čísla 38,8 → 41,4 %, 6 seedov 46,2 → 39,5 %)
+  const sach1 = async (dia, seed) => { const a = load({ seed, stav: { viewOd: PONDELOK, hranice: [true, false, true, false, false, true, false], blokMode: true,
+      genCfg: { zachovat: false, cielMode: true, filtre: [] }, profil: { osoby: 1, diabetes: dia, kcal: 2000, stravnici: [{ nazov: "A", kcal: 2000 }] } } });
+    await a.generujJedalnicek(true);
+    let k = 0, s = 0; for (let di = 0; di < 7; di++) a.slotyDna(di).forEach(sl => a.slotIds(di, sl).forEach(c => { const r = a.komponent(c); if (r) { const v = a.vyzivaReceptu(r); k += v.kcal * a.pf(di, sl); s += v.s * a.pf(di, sl); } }));
+    return { p: s * 4 / k, a }; };
+  const sach = async dia => { const r = [await sach1(dia, 1), await sach1(dia, 2), await sach1(dia, 3)]; return { p: r.reduce((x, y) => x + y.p, 0) / 3, a: r[0].a }; };
+  const bez = await sach(false), s = await sach(true);
+  assert.ok(s.p < bez.p - 0.02 && s.p < 0.42, (bez.p * 100).toFixed(1) + " % → " + (s.p * 100).toFixed(1) + " %");
+  assert.ok(/g&nbsp;sach./.test(s.a.planBunka(0, "Obed")), "bunka neukazuje sacharidy");
+});
+ok("🎨 farebné témy: 5 paliet, voľba sa uloží na <html data-paleta> a neznáma hodnota nič nerozbije", () => {
+  const app = novy({ paleta: "more" });
+  assert.strictEqual(app.PALETY.length, 5);
+  app.applyVzhlad();
+  assert.strictEqual(app.document.documentElement.dataset.paleta, "more");
+  const x = novy({ paleta: "<script>" }); x.applyVzhlad();
+  assert.ok(!x.document.documentElement.dataset.paleta, "neznáma paleta sa nesmie zapísať");
+});
+ok("jednotky sa skloňujú: 1 hrsť · 3 plátky · 6 hrstí · 1,5 strúčika", () => {
+  const app = novy();
+  assert.deepStrictEqual([app.jednotkaSklon(1, "hrsť"), app.jednotkaSklon(3, "plátok"), app.jednotkaSklon(6, "hrsť"), app.jednotkaSklon(1.5, "strúčik"), app.jednotkaSklon(5, "g")],
+    ["hrsť", "plátky", "hrstí", "strúčika", "g"]);
+});
+ok("časovač zo slov: šesť hodín, 1–1½ hodiny, hodinu, 2 a 1/2 hod.", () => {
+  const app = novy(), m = t => app.parseCasSek(t) / 60;
+  assert.deepStrictEqual([m("Pečieme šesť hodín."), m("Duste 1–1½ hodiny."), m("Varte hodinu."), m("Peč 2 a 1/2 hod."), m("Peč 1 hodinu 30 minút")], [360, 60, 60, 150, 90]);
+});
+ok("jeden hrniec je v blokovom zozname JEDNA karta „Obed aj večera“", async () => {
+  const app = novy({ jedenHrniec: true });
+  await app.generujJedalnicek(true);
+  app.renderPlanBloky(["Raňajky", "Obed", "Večera", "Snack"], 1450);
+  const h = app.document.getElementById("plan-bloky").innerHTML;
+  assert.ok(/Obed aj večera/.test(h), "chýba spoločná karta");
+  assert.ok(!/<span class="pc-slot">Večera<\/span>/.test(h), "večera je ešte samostatná karta");
+});
+ok("nákup: predvolene celý týždeň; „Len od dneška“ zapne várky, ktoré sa ešte nezačali", () => {
+  const app = novy();
+  app.S.viewOd = app.pondelokPre(app.dnesISO()); app.S.nakupVarky = null;
+  assert.strictEqual(app.nakupVyber(), null, "bez voľby sa nesmie nič skryť");
+  const dnes = (new Date().getDay() + 6) % 7, b = app.bloky(), cakaju = b.map((d, i) => i).filter(i => b[i][0] > dnes);
+  const od = app.nakupVyberOdDnes();
+  if (cakaju.length && cakaju.length < b.length) {
+    assert.deepStrictEqual([...od], [...cakaju]);
+    assert.ok(/Len od dneška/.test(app.varkyHTML(null)), "chýba tlačidlo „Len od dneška“");
+    app.nakupOdDnes(); assert.deepStrictEqual([...app.nakupVyber()], [...cakaju]);
+  } else assert.strictEqual(od, null);
+});
+
+nadpis("\nKolo 5 (9. 10.) — diabetes, mimo domu v delení, Späť, záložky, import, téma");
+ok("🩺 diabetes: ciele makier 40 % E sacharidov a tuk ≤ 35 % E; med a palacinky neprejdú; ⚠ povie dôvod", () => {
+  const app = novy({ diabetes: true });
+  const m = app.cieloveMakra(2000);
+  assert.ok(Math.abs(m.s * 4 / 2000 - 0.40) < 0.01 && m.t * 9 / 2000 <= 0.351, JSON.stringify(m));
+  const toast = { id: "x-ft", nazov: "Francúzsky toast s medom", kategoria: "Raňajky", porcie: 1, ingrediencie: [{ nazov: "Toastový chlieb", mnozstvo: 60, jednotka: "g" }] };
+  assert.ok(app.nevhodneDiabetu(toast), "francúzsky toast s medom prešiel");
+  const med = { id: "x-med", nazov: "Ovsená kaša", kategoria: "Raňajky", porcie: 1, ingrediencie: [{ nazov: "Med", mnozstvo: 30, jednotka: "g" }, { nazov: "Ovsené vločky", mnozstvo: 50, jednotka: "g" }] };
+  assert.ok(app.pridanyCukor(med) >= 25 && app.nevhodneDiabetu(med), "30 g medu nie je pridaný cukor");
+  assert.ok(/diabete/.test(app.dovodNevhodne(toast)));
+});
+ok("„mimo domu“: kto je v práci, v ten deň obed nedostane (jeDomaVSlote)", () => {
+  const app = novy({ osoby: 2, kcal: 2000, stravnici: [{ nazov: "Ja", kcal: 2000 }, { nazov: "Peter", kcal: 2000, mimo: "Obed" }] });
+  const [ja, peter] = app.stravniciList();
+  assert.ok(app.jeDomaVSlote(ja, 0, "Obed") && !app.jeDomaVSlote(peter, 0, "Obed") && app.jeDomaVSlote(peter, 5, "Obed") && app.jeDomaVSlote(peter, 0, "Večera"));
+});
+ok("🎲 ručná veľkosť porcie patrila starému jedlu — po výmene zmizne; posledné hody sa nevracajú", async () => {
+  const app = novy();
+  await app.generujJedalnicek(true);
+  app.S.planM[app.datumPre(2)] = { Obed: 1.4 };
+  const pred = app.slotIds(2, "Obed")[0];
+  app.regenerujSlot(2, "Obed");
+  assert.ok(!(app.S.planM[app.datumPre(2)] || {}).Obed, "ručná porcia ostala pri novom jedle");
+  const videne = new Set([pred]);
+  for (let i = 0; i < 4; i++) { const id = app.slotIds(2, "Obed")[0]; assert.ok(!videne.has(id) || i === 0, "hod sa vrátil: " + id); videne.add(id); app.regenerujSlot(2, "Obed"); }
+});
+ok("druhá záložka: keď stav zmenila iná záložka, táto už nezapisuje", () => {
+  const app = novy(); const vm = require("vm");
+  app.S.profil.kcal = 1500; app.save(); const pred = app.localStorage.getItem("kucharka_v2");
+  vm.runInContext("_cudziStav=true", app);
+  app.S.profil.kcal = 1999; app.save();
+  assert.strictEqual(app.localStorage.getItem("kucharka_v2"), pred, "stará záložka prepísala novší stav");
+});
+ok("stav: neplatná téma a písmo zo zálohy sa zahodia", () => {
+  const app = novy({ paleta: "<img onerror=1>", pismo: "comic" });
+  assert.ok(app.S.profil.paleta === undefined && app.S.profil.pismo === undefined, JSON.stringify([app.S.profil.paleta, app.S.profil.pismo]));
+});
+ok("množstvo pri kroku len na celé slovo; import: šťava z citróna, špetka, vajec, „Názov - 400 g“", () => {
+  const app = novy(), p = x => JSON.parse(JSON.stringify(app.parseIngRiadok(x)));
+  const r = { id: "x", ingrediencie: [{ nazov: "Med", mnozstvo: 2, jednotka: "PL" }] };
+  assert.strictEqual(app.krokHint("Medzitým si daj vyhriať rúru.", 1, 1, r), "");
+  assert.ok(/Med/.test(app.krokHint("Pridaj med.", 1, 1, r)));
+  assert.deepStrictEqual([p("šťava z 1 citróna").nazov, p("šťava z 1 citróna").mnozstvo, p("šťava z 1 citróna").poznamka], ["Citrón", 1, "šťava"]);
+  assert.deepStrictEqual([p("špetka soli").nazov, p("špetka soli").jednotka], ["Soľ", "štipka"]);
+  assert.strictEqual(p("2 ks vajec").nazov, "Vajcia");
+  assert.deepStrictEqual([p("Fazuľa červená - 400 g").nazov, p("Fazuľa červená - 400 g").mnozstvo], ["Fazuľa červená", 400]);
+});
+ok("čas jedným zápisom: „1 hod 35 min“ → „1 h 35 min“", () => {
+  const app = novy();
+  assert.strictEqual(app.casText("1 hod 35 min"), "1 h 35 min");
+  assert.strictEqual(app.casText("45 min"), "45 min");
+});
+
+nadpis("\nKolo 6 (9. 10.) — import v 1. páde, HTML entity, diabetes snacky, čas, pixel art");
+ok("import: tvar v 1. páde ostane (Zemiaky, vajcia, Údená klobása), 2. pád sa zmení (citróna, masla, hladkej múky)", () => {
+  const app = novy(), n = x => app.parseIngRiadok("1 " + x).nazov;
+  assert.deepStrictEqual(["Zemiaky", "vajcia", "Údená klobása", "Paradajky"].map(n), ["Zemiaky", "Vajcia", "Údená klobása", "Paradajky"]);
+  assert.deepStrictEqual(["citróna", "masla", "cibule", "hladkej múky", "kuracích pŕs"].map(n), ["Citrón", "Maslo", "Cibuľa", "Hladká múka", "Kuracie prsia"]);
+});
+ok("import JSON-LD: HTML entity a značky sa dekódujú, kroky z <p> sú zvlášť", () => {
+  const r = novy().parseReceptImport(JSON.stringify({ "@type": "Recipe", name: "Guláš &quot;A&quot;", recipeIngredient: ["1&amp;nbsp;kg zemiakov", "2 PL &quot;olivového&quot; oleja"], recipeInstructions: "<p>Ošúp.</p><p>Uvar.</p>" }));
+  assert.strictEqual(r.nazov, 'Guláš "A"');
+  assert.deepStrictEqual([r.ingrediencie[0].mnozstvo, r.ingrediencie[1].nazov], [1000, "Olivový olej"]);
+  assert.deepStrictEqual([...r.postup], ["Ošúp.", "Uvar."]);
+});
+ok("🩺 diabetes: sladké podľa názvu len s pridaným cukrom (bábovka z mletého mäsa ostáva), zelenina ako snack ostáva", () => {
+  const app = novy({ diabetes: true });
+  const bab = app.RECEPTY.find(r => r.id === "babovka-z-mleteho-masa");
+  if (bab) { const v = app.vyzivaReceptu(bab); assert.ok(!app.nevhodneDiabetu(bab) || v.t * 9 / v.kcal > 0.55, "bábovka z mletého mäsa nie je sladkosť (vypadnúť smie len pre tuk nad 55 % E, kolo 8)"); }
+  const zel = app.RECEPTY.filter(r => app.jeVyrobok(r) && app.snackDruh(r) === "zelenina");
+  assert.ok(zel.length && zel.every(r => app.vyzivaReceptu(r).s > 20 || !app.nevhodneDiabetu(r)), zel.filter(r => app.nevhodneDiabetu(r)).map(r => r.id).join(","));
+});
+ok("čas jedným formátom: „100 min“ → „1 h 40 min“, „60 min“ → „1 h“", () => {
+  const app = novy();
+  assert.strictEqual(app.casText("100 min"), "1 h 40 min");
+  assert.strictEqual(app.casText("60 min"), "1 h");
+  assert.strictEqual(app.formatCas(7200), "2:00:00");
+  assert.strictEqual(app.formatCas(90), "01:30");
+});
+nadpis("\nKolo 7 (9. 10.) — import, skladovanie, vegetarián, diabetes, malé dieťa");
+ok("import: „2 citróny“ ostane v 1. páde, „&lt;b&gt;“ sa najprv dekóduje a potom zahodí", () => {
+  const app = novy(), n = x => app.parseIngRiadok(x).nazov;
+  assert.deepStrictEqual(["2 citróny", "šťava z 1 citróna"].map(n), ["Citróny", "Citrón"]);
+  const r = app.parseReceptImport(JSON.stringify({ "@type": "Recipe", name: "A", recipeIngredient: ["&lt;b&gt;100 g cukru&lt;/b&gt;"], recipeInstructions: "x" }));
+  assert.deepStrictEqual([r.ingrediencie[0].nazov, r.ingrediencie[0].mnozstvo], ["Cukor", 100]);
+});
+ok("skladovanie: šakšuka, huevos rancheros a ceviche sú v deň jedenia; vajce navrch = základ dopredu + rada", () => {
+  const app = novy(), f = q => app.RECEPTY.find(r => app.bezDia(r.nazov).includes(q));
+  ["sakshuka", "huevos", "ceviche"].forEach(q => { const r = f(q); if (r) assert.strictEqual(app.skladovanie(r), "den", r.nazov); });
+  assert.strictEqual(app.skladovanie({ nazov: "Šošovicový prívarok", kategoria: "Hlavné jedlo", postup: ["Uvar.", "Podávaj s volským okom."] }), "dopredu");
+  assert.ok(app.vajceCerstve({ nazov: "x", postup: ["Navrch daj volské oko."] }));
+});
+ok("vegetarián: pri malom množstve mäsa (pod 40 g na porciu) sa tofu nesľubuje", () => {
+  const app = novy({ stravnici: [{ nazov: "Ja", kcal: 2000 }, { nazov: "Jana", kcal: 1800, veg: true }] });
+  const r = { id: "t-veg", nazov: "Fazuľová polievka s klobásou", kategoria: "Polievka", porcie: 4, ingrediencie: [{ nazov: "Klobása", mnozstvo: 100, jednotka: "g" }, { nazov: "Fazuľa", mnozstvo: 400, jednotka: "g" }] };
+  const t = app.vegNahradaText(r);
+  assert.ok(!/tofu/.test(t) && /odober/.test(t), t);
+});
+ok("🩺 jedlo so ≥ 35 g sacharidov dostane pri diabete len zeleninovú prílohu", () => {
+  const app = novy({ diabetes: true });
+  const r = app.RECEPTY.find(x => app.isMain(x) && !app.maCarb(x) && x.kategoria === "Hlavné jedlo" && app.vyzivaReceptu(x).s >= 40 && app.prejdeProfil(x));
+  if (r) assert.strictEqual(app.prilohaPre(r, 0), "prf:zelenina", r.nazov);
+});
+ok("malé dieťa: šunka ako snack nie; pálivé jedlo dostane radu „porciu odober pred korením“; arašidové maslo nie je zadusenie", () => {
+  const app = novy({ stravnici: [{ nazov: "Mama", kcal: 2000 }, { nazov: "Ema", kcal: 1300, typ: "dieta4" }] });
+  const sunka = app.RECEPTY.find(r => app.jeVyrobok(r) && /sunk/.test(app.bezDia(r.nazov)));
+  if (sunka) assert.ok(app.nevhodneMalym(sunka), sunka.nazov);
+  assert.match(app.zadusenieText([{ nazov: "Pikantné kura", ingrediencie: [{ nazov: "Chilli" }] }]), /🌶/);
+  assert.strictEqual(app.zadusenieText([{ nazov: "Toast", ingrediencie: [{ nazov: "Arašidové maslo" }] }]), "");
+});
+nadpis("\nKolo 8 (9. 10.) — import 2. pád, vegetarián celými slovami, vaječné jedlá, časovač");
+ok("import: „300 g klobásy“ → Klobása, „200 ml smotany na varenie“ → Smotana na varenie, „2 citróny“ ostane", () => {
+  const app = novy(), n = x => app.parseIngRiadok(x).nazov;
+  assert.deepStrictEqual(["300 g klobásy", "200 ml smotany na varenie", "2 citróny", "Údená klobása - 150 g"].map(n), ["Klobása", "Smotana na varenie", "Citróny", "Údená klobása"]);
+});
+ok("import (audit 20. 10.): stredné prídavné mená, stredný rod, 2. pád množného čísla, veľkosť a obaly", () => {
+  const app = novy(), p = x => app.parseIngRiadok(x);
+  assert.deepStrictEqual(["0,5 kg mletého hovädzieho mäsa", "20 dkg údeného mäsa", "1 kg jabĺk", "300 g špagiet", "8 kuracích stehien",
+    "2 plátky chleba", "2 ks cukiet", "1 balenie sušeného droždia", "2 listy bobkového listu"].map(x => p(x).nazov),
+    ["Mleté hovädzie mäso", "Údené mäso", "Jablko", "Špagety", "Kuracie stehná", "Chlieb", "Cuketa", "Sušené droždie", "Bobkový list"]);
+  const c = p("1 stredná cibuľa"), s = p("1 šálka ryže"), z = p("2 stonky zeleru"), k = p("pár kvapiek citrónovej šťavy");
+  assert.deepStrictEqual([c.nazov, c.poznamka, s.mnozstvo, s.jednotka, z.nazov, z.jednotka, k.mnozstvo, k.poznamka],
+    ["Cibuľa", "stredná", 240, "ml", "Zeler", "ks", null, "pár kvapiek"]);
+});
+ok("vegetarián: drobné mäso jednou vetou celými slovami, náhrada povedaná raz", () => {
+  const app = novy({ stravnici: [{ nazov: "Ja", kcal: 2000 }, { nazov: "Jana", kcal: 1800, veg: true }] });
+  const t1 = app.vegNahradaText({ id: "v1", nazov: "Fazuľová polievka", kategoria: "Polievka", porcie: 4, ingrediencie: [{ nazov: "Klobása", mnozstvo: 100, jednotka: "g" }, { nazov: "Slanina", mnozstvo: 50, jednotka: "g" }] });
+  assert.match(t1, /odober pred pridaním: klobása, slanina/);
+  const t2 = app.vegNahradaText({ id: "v2", nazov: "Kurací toast", kategoria: "Raňajky", porcie: 2, ingrediencie: [{ nazov: "Kuracie prsia", mnozstvo: 300, jednotka: "g" }] });
+  assert.ok((t2.match(/tofu/g) || []).length === 1, t2);
+});
+ok("vaječné jedlo (šakšuka, omeleta) dostane pečivo, nie ryžu či cestoviny", () => {
+  const app = novy(), r = app.RECEPTY.find(x => /saksuk|sakshuk/.test(app.bezDia(x.nazov)) && app.isMain(x) && !app.maCarb(x));
+  if (r) assert.ok(["prf:pecivo", "prf:zelenina", null].includes(app.prilohaPre(r, 0)), app.prilohaPre(r, 0));
+});
+nadpis("\nKolo 9 (9. 10.) — ryba, quiche, nasýtené tuky, malé dieťa");
+ok("ryba: vyprážaná ani slaná nedostane úľavu ani bonus; neprážaná áno (aj pre rodinu s malým dieťaťom)", () => {
+  const app = novy({ stravnici: [{ nazov: "Mama", kcal: 2000 }, { nazov: "Ema", kcal: 1300, typ: "dieta4" }] });
+  const ryby = app.RECEPTY.filter(r => app.isMain(r) && app.jeRybaJedlo(r));
+  const vypr = ryby.find(r => /vypraz|trojobal|chips/.test(app.bezDia(r.nazov)));
+  if (vypr) assert.ok(!app._rybaVhodna(vypr), vypr.nazov);
+  assert.ok(ryby.some(r => app._rybaVhodna(r)), "aspoň jedna neprážaná ryba je vhodná");
+  assert.ok(!ryby.some(r => app._rybaUlava(r)), "pri malom dieťati ryba úľavu zo soli nedostane");
+});
+ok("quiche, calzone, galette a koláč sú škrob (bez prílohy ryže či cestovín)", () => {
+  const app = novy();
+  ["Quiche Lorraine", "Calzone so šunkou", "Slaná galette", "Zemiakový koláč"].forEach(n => assert.ok(app.maCarb({ nazov: n, ingrediencie: [] }), n));
+});
+ok("🩺 odhad nasýtených tukov: jedlo s 200 g masla na 4 porcie je „veľa“, chudé jedlo nie", () => {
+  const app = novy({ diabetes: true });
+  assert.ok(app._nmkVela({ id: "nmk1", porcie: 4, ingrediencie: [{ nazov: "Maslo", mnozstvo: 200, jednotka: "g" }] }));
+  assert.ok(!app._nmkVela({ id: "nmk2", porcie: 4, ingrediencie: [{ nazov: "Kuracie prsia", mnozstvo: 500, jednotka: "g" }] }));
+});
+ok("malé dieťa: údené kuracie ako snack nie; rada „do 6 rokov“ a kukurica ju nespúšťa", () => {
+  const app = novy({ stravnici: [{ nazov: "Mama", kcal: 2000 }, { nazov: "Ema", kcal: 1300, typ: "dieta4" }] });
+  const ud = app.RECEPTY.find(r => app.jeVyrobok(r) && /uden\w* kurac/.test(app.bezDia(r.nazov)));
+  if (ud) assert.ok(app.nevhodneMalym(ud), ud.nazov);
+  assert.match(app.zadusenieText([{ nazov: "x", ingrediencie: [{ nazov: "Hrozno" }] }]), /do 6 rokov/);
+  assert.strictEqual(app.zadusenieText([{ nazov: "x", ingrediencie: [{ nazov: "Kukurica" }] }]), "");
+});
+nadpis("\nKolo 11 (9. 10.) — odolnosť plánu a zálohy, strukoviny, dátum týždňa");
+ok("neznáme id v pláne nezhodí výpočty; „obchod: toString“ zo zálohy nezhodí Nákup", () => {
+  const app = novy({ obchod: "toString" });
+  assert.strictEqual(app.kcalPorcia(undefined), 0);
+  assert.strictEqual(app.mealKcal(["neexistuje-xyz"]), 0);
+  assert.ok(Array.isArray(app.poradieOddeleni()) && app.poradieOddeleni().length > 3);
+});
+ok("strukovina sa rozpozná (cícer, šošovica, fazuľa — nie zelená fazuľka)", () => {
+  const app = novy();
+  assert.strictEqual(app._strukovina({ id: "s1", nazov: "Cícerové kari", ingrediencie: [] }), "cicer");
+  assert.strictEqual(app._strukovina({ id: "s2", nazov: "Kuracie s fazuľkou", ingrediencie: [{ nazov: "Zelená fazuľka" }] }), "");
+});
+ok("dátum týždňa je krátky a bez núl: „5.–11. 10.“", () => {
+  const app = novy();
+  assert.strictEqual(app.rozsahTyzdnaKratko("2026-10-05"), "5.–11. 10.");
+  assert.strictEqual(app.rozsahTyzdnaKratko("2026-09-28"), "28. 9.–4. 10.");
+});
+nadpis("\nKolo 12 (9. 10.) — záloha s rozvrhom, neznáme jedlo v pláne");
+ok("rozvrh zo zálohy s kódom v id alebo bez hraníc sa zahodí; platný ostane", () => {
+  const app = load({ stav: { rozvrhy: [{ id: "x');window.__Y=1;('", nazov: "zlý", hranice: [true, false, true, false, false, true, false] }, { id: "r1", nazov: "bez", hranice: null }, { id: "r2", nazov: "dobrý", hranice: [true, false, false, true, false, false, false] }] } });
+  assert.strictEqual(JSON.stringify(app.S.rozvrhy.map(r => r.id)), '["r2"]');
+});
+ok("neznáme hlavné jedlo v slote sa kreslí ako voľný slot s „+ pridať“", () => {
+  const app = novy(); const iso = app.datumPre(0);
+  app.S.plan[iso] = app.S.plan[iso] || {}; app.S.plan[iso]["Obed"] = ["neexistuje-xyz", "prf:ryza"];
+  assert.match(app.planBunka(0, "Obed"), /\+ Pridať jedlo/);
+});
+ok("pixel art má triedu .pix a v predvolenom radení ide za fotky", () => {
+  const app = novy(), pix = app.RECEPTY.find(r => app.jePix(r));
+  if (pix) assert.ok(/\bpix\b/.test(app.thumbTrieda(pix)));
+  const foto = app.RECEPTY.find(r => app.maFoto(r) && !app.jePix(r));
+  if (foto) assert.ok(!/\bpix\b/.test(app.thumbTrieda(foto)));
+});
+nadpis("\nKolo 13 (9. 10.) — slot bez jedla všade voľný, výživa vegetariána, Priprav si, sadzba");
+ok("receptById cez index vráti to isté ako find; neznáme id = undefined", () => {
+  const app = novy(), r = app.RECEPTY[123];
+  assert.strictEqual(app.receptById(r.id), r);
+  assert.strictEqual(app.receptById("neexistuje-xyz"), undefined);
+});
+ok("slot, ktorého hlavné jedlo nepoznáme, je voľný aj pre nákup a varenie (slotIds = [])", () => {
+  const app = novy(); const iso = app.datumPre(0);
+  app.S.plan[iso] = app.S.plan[iso] || {}; app.S.plan[iso]["Obed"] = ["neexistuje-xyz", "prf:ryza"];
+  assert.strictEqual(app.slotIds(0, "Obed").length, 0);
+  assert.ok(!app.varenieBloku([0]).some(x => x.cid === "prf:ryza" && x.sloty.includes("Obed") && x.d0 === 0));
+});
+ok("kuracia šunka je spracované mäso (cerveneG.sp), kuracie prsia nie", () => {
+  const app = novy();
+  const s = app.cerveneG({ id: "t-sunka", porcie: 1, ingrediencie: [{ nazov: "Kuracia šunka", mnozstvo: 100, jednotka: "g" }] });
+  const k = app.cerveneG({ id: "t-prsia", porcie: 1, ingrediencie: [{ nazov: "Kuracie prsia", mnozstvo: 100, jednotka: "g" }] });
+  assert.ok(s.sp > 50, JSON.stringify(s)); assert.strictEqual(k.g, 0);
+});
+ok("vegetarián vo Výžive: mäsité jedlo sa ráta z vegetariánskej verzie (iné bielkoviny, príznak veg)", () => {
+  const app = load({ stav: { profil: { stravnici: [{ nazov: "Ja", kcal: 2000 }, { nazov: "Ona", kcal: 1800, veg: true }] } }, seed: 1 });
+  const r = app.RECEPTY.find(x => app.isMain(x) && !app.diety(x).veg && x.ingrediencie.some(i => /kurac/i.test(i.nazov)));
+  const v = app.vyzivaReceptu(r), w = app.vyzivaPreVeg(r);
+  assert.ok(w.veg && w.b !== v.b, r.id + " " + v.b + " → " + w.b);
+});
+ok("Priprav si: kusy sa pripočítajú ku gramom tej istej suroviny", () => {
+  const app = novy();
+  const z = app.pripravZoznam([[{ id: "t-c", porcie: 1, ingrediencie: [{ nazov: "Cibuľa", mnozstvo: 100, jednotka: "g" }, { nazov: "Cibuľa", mnozstvo: 1, jednotka: "ks" }] }, 1, 1]]);
+  const c = z.find(x => /^Cibuľa/.test(x)); assert.ok(c && !/ks|\+/.test(c), c);
+});
+ok("sadzba: jednopísmenová predložka sa nezalomí na koniec riadku", () => {
+  const app = novy();
+  assert.strictEqual(app.sadzba("Wrap s tuniakom a fazuľou"), "Wrap s tuniakom a fazuľou");
+});
+ok("🎲 jedla ráta strukovinu z druhého slotu vlastného bloku, ale nie zo slotu, ktorý mení", () => {
+  const app = novy(); const ci = app.RECEPTY.find(r => app.isMain(r) && app._strukovina(r) === "cicer");
+  const ine = app.RECEPTY.find(r => app.isMain(r) && !app._strukovina(r));
+  app.blokDni(0).forEach(d => { const iso = app.datumPre(d); app.S.plan[iso] = { Obed: [ine.id], "Večera": [ci.id] }; });
+  app._strukZPlanu(0, "Obed"); assert.strictEqual(app.__tyzStruk().cicer, 1);
+  app._strukZPlanu(0, "Večera"); assert.ok(!app.__tyzStruk().cicer);
 });
 
 spusti().catch(e => { console.error(String(e.message || e)); process.exit(1); });

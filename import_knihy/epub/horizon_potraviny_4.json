@@ -1,0 +1,7 @@
+[
+ {"kluc":"varný banán","oddelenie":"Zelenina a ovocie","alergeny":[],"kcal":122,"bielkoviny":1.3,"tuky":0.4,"sacharidy":31.9,"g_za_ks":180,"hustota":1,"meso":false,"cena100":0.45,"vlaknina":2.3,"sodik":4,"balenie_g":180,"balenie_popis":"1 ks (plantain)"},
+ {"kluc":"berbere","oddelenie":"Korenie a bylinky","alergeny":[],"kcal":290,"bielkoviny":12,"tuky":10,"sacharidy":55,"g_za_ks":null,"hustota":0.5,"meso":false,"cena100":6,"vlaknina":30,"sodik":300,"balenie_g":50,"balenie_popis":"50 g"},
+ {"kluc":"hľuzový fenikel","oddelenie":"Zelenina a ovocie","alergeny":[],"kcal":31,"bielkoviny":1.2,"tuky":0.2,"sacharidy":7.3,"g_za_ks":250,"hustota":1,"meso":false,"cena100":0.6,"vlaknina":3.1,"sodik":52,"balenie_g":250,"balenie_popis":"1 ks"},
+ {"kluc":"pšeničné zrná","oddelenie":"Cestoviny a ryža","alergeny":["lepok"],"kcal":327,"bielkoviny":12.6,"tuky":1.5,"sacharidy":71.2,"g_za_ks":null,"hustota":0.8,"meso":false,"cena100":0.5,"vlaknina":12.2,"sodik":2,"balenie_g":500,"balenie_popis":"500 g"},
+ {"kluc":"ražné zrná","oddelenie":"Cestoviny a ryža","alergeny":["lepok"],"kcal":338,"bielkoviny":10.3,"tuky":1.6,"sacharidy":75.9,"g_za_ks":null,"hustota":0.8,"meso":false,"cena100":0.5,"vlaknina":15.1,"sodik":2,"balenie_g":500,"balenie_popis":"500 g"}
+]

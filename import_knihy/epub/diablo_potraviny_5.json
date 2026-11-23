@@ -1,0 +1,37 @@
+[
+ {
+  "kluc": "okra",
+  "oddelenie": "Zelenina a ovocie",
+  "alergeny": [],
+  "kcal": 33,
+  "bielkoviny": 1.9,
+  "tuky": 0.2,
+  "sacharidy": 7.5,
+  "g_za_ks": 12,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 1.2,
+  "vlaknina": 3.2,
+  "sodik": 7,
+  "balenie_g": 400,
+  "balenie_popis": "mrazená 400 g"
+ },
+ {
+  "kluc": "račie chvosty",
+  "oddelenie": "Mrazené",
+  "alergeny": [
+   "kôrovce"
+  ],
+  "kcal": 82,
+  "bielkoviny": 16.8,
+  "tuky": 1.2,
+  "sacharidy": 0,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 3.5,
+  "vlaknina": 0,
+  "sodik": 94,
+  "balenie_g": 200,
+  "balenie_popis": "mrazené 200 g"
+ }
+]

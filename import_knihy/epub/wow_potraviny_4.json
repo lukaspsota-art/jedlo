@@ -1,0 +1,36 @@
+[
+ {
+  "kluc": "jaternica",
+  "oddelenie": "Mäso a ryby",
+  "alergeny": [],
+  "kcal": 260,
+  "bielkoviny": 11,
+  "tuky": 21,
+  "sacharidy": 8,
+  "g_za_ks": 150,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 0.9,
+  "vlaknina": 0.5,
+  "sodik": 700,
+  "balenie_g": 300,
+  "balenie_popis": "2 ks"
+ },
+ {
+  "kluc": "celá morka",
+  "oddelenie": "Mrazené",
+  "alergeny": [],
+  "kcal": 160,
+  "bielkoviny": 20.4,
+  "tuky": 8.4,
+  "sacharidy": 0,
+  "g_za_ks": 5000,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 0.75,
+  "vlaknina": 0,
+  "sodik": 70,
+  "balenie_g": 5000,
+  "balenie_popis": "1 ks (mrazená, ~5 kg)"
+ }
+]

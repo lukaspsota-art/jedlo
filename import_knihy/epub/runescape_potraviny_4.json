@@ -1,0 +1,36 @@
+[
+ {
+  "kluc": "ube extrakt",
+  "oddelenie": "Pečenie a sladké",
+  "alergeny": [],
+  "kcal": 0,
+  "bielkoviny": 0,
+  "tuky": 0,
+  "sacharidy": 0,
+  "g_za_ks": null,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 15,
+  "vlaknina": 0,
+  "sodik": 0,
+  "balenie_g": 30,
+  "balenie_popis": "30 ml fľaštička"
+ },
+ {
+  "kluc": "chmeľ",
+  "oddelenie": "Ostatné",
+  "alergeny": [],
+  "kcal": 280,
+  "bielkoviny": 20,
+  "tuky": 4,
+  "sacharidy": 50,
+  "g_za_ks": null,
+  "hustota": 0.5,
+  "meso": false,
+  "cena100": 8,
+  "vlaknina": 40,
+  "sodik": 10,
+  "balenie_g": 50,
+  "balenie_popis": "50 g granule"
+ }
+]

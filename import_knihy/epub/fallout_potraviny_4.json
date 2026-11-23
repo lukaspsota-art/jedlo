@@ -1,0 +1,38 @@
+[
+ {
+  "kluc": "rooibos",
+  "oddelenie": "Nápoje",
+  "alergeny": [],
+  "kcal": 1,
+  "bielkoviny": 0,
+  "tuky": 0,
+  "sacharidy": 0.3,
+  "g_za_ks": 2,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 1.8,
+  "vlaknina": 0,
+  "sodik": 1,
+  "balenie_g": 40,
+  "balenie_popis": "20 vrecúšok"
+ },
+ {
+  "kluc": "proteínový nápoj",
+  "oddelenie": "Mliečne a vajcia",
+  "alergeny": [
+   "mlieko"
+  ],
+  "kcal": 60,
+  "bielkoviny": 8,
+  "tuky": 1,
+  "sacharidy": 4.5,
+  "g_za_ks": 250,
+  "hustota": 1.03,
+  "meso": false,
+  "cena100": 0.8,
+  "vlaknina": 0,
+  "sodik": 50,
+  "balenie_g": 250,
+  "balenie_popis": "250 ml"
+ }
+]

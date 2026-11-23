@@ -1,0 +1,50 @@
+[
+ {
+  "kluc": "sladká fazuľová pasta",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 240,
+  "bielkoviny": 5.5,
+  "tuky": 0.4,
+  "sacharidy": 53,
+  "hustota": 1.2,
+  "meso": false,
+  "cena100": 1.2,
+  "vlaknina": 6,
+  "sodik": 60,
+  "balenie_g": 510,
+  "balenie_popis": "konzerva 510 g"
+ },
+ {
+  "kluc": "sušená fazuľa",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 335,
+  "bielkoviny": 22,
+  "tuky": 1.2,
+  "sacharidy": 60,
+  "hustota": 0.8,
+  "meso": false,
+  "cena100": 0.35,
+  "vlaknina": 16,
+  "sodik": 12,
+  "balenie_g": 500,
+  "balenie_popis": "500 g"
+ },
+ {
+  "kluc": "harmanček",
+  "oddelenie": "Nápoje",
+  "alergeny": [],
+  "kcal": 1,
+  "bielkoviny": 0,
+  "tuky": 0,
+  "sacharidy": 0.2,
+  "hustota": 0.3,
+  "meso": false,
+  "cena100": 4,
+  "vlaknina": 0,
+  "sodik": 1,
+  "balenie_g": 30,
+  "balenie_popis": "20 vrecúšok"
+ }
+]

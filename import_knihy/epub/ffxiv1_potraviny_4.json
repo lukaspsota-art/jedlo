@@ -1,0 +1,4 @@
+[
+{"kluc": "mleté jahňacie mäso", "oddelenie": "Mäso a ryby", "alergeny": [], "kcal": 282, "bielkoviny": 16.6, "tuky": 23.4, "sacharidy": 0, "hustota": 1, "meso": true, "cena100": 1.9, "vlaknina": 0, "sodik": 59, "balenie_g": 400, "balenie_popis": "400 g"},
+{"kluc": "lososí kaviár", "oddelenie": "Chladené", "alergeny": ["ryby"], "kcal": 264, "bielkoviny": 24.6, "tuky": 17.9, "sacharidy": 4, "hustota": 1, "meso": false, "cena100": 9, "vlaknina": 0, "sodik": 1500, "balenie_g": 100, "balenie_popis": "100 g"}
+]

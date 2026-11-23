@@ -11,21 +11,21 @@
  "ingrediencie": [
   {
    "nazov": "Espresso",
-   "mnozstvo": null,
-   "jednotka": "podľa chuti",
+   "mnozstvo": 40,
+   "jednotka": "ml",
    "poznamka": ""
   },
   {
    "nazov": "Med",
-   "mnozstvo": null,
-   "jednotka": "podľa chuti",
+   "mnozstvo": 1,
+   "jednotka": "ČL",
    "poznamka": ""
   },
   {
    "nazov": "Kakao",
-   "mnozstvo": null,
-   "jednotka": "podľa chuti",
-   "poznamka": ""
+   "mnozstvo": 1,
+   "jednotka": "ČL",
+   "poznamka": "nesladené"
   }
  ],
  "postup": [
@@ -42,5 +42,7 @@
   "bezmäsité",
   "káva",
   "čokoláda"
- ]
+ ],
+ "kcal_zdroj": "vypocet",
+ "kcal_na_porciu": 33
 }

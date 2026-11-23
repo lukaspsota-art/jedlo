@@ -1,0 +1,55 @@
+[
+ {
+  "kluc": "celá prepelica",
+  "oddelenie": "Mäso a ryby",
+  "alergeny": [],
+  "kcal": 192,
+  "bielkoviny": 19.6,
+  "tuky": 12.1,
+  "sacharidy": 0,
+  "g_za_ks": 150,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 1.4,
+  "vlaknina": 0,
+  "sodik": 53,
+  "balenie_g": 600,
+  "balenie_popis": "4 ks (mrazené)"
+ },
+ {
+  "kluc": "jackfruit",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 35,
+  "bielkoviny": 1.0,
+  "tuky": 0.3,
+  "sacharidy": 6.5,
+  "g_za_ks": 280,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 1.2,
+  "vlaknina": 3,
+  "sodik": 150,
+  "balenie_g": 280,
+  "balenie_popis": "1 konzerva 565 g (280 g po odkvapkaní)"
+ },
+ {
+  "kluc": "pšeničný lepok",
+  "oddelenie": "Pečenie a sladké",
+  "alergeny": [
+   "lepok"
+  ],
+  "kcal": 370,
+  "bielkoviny": 75,
+  "tuky": 1.9,
+  "sacharidy": 14,
+  "g_za_ks": null,
+  "hustota": 0.55,
+  "meso": false,
+  "cena100": 1.8,
+  "vlaknina": 0.6,
+  "sodik": 29,
+  "balenie_g": 250,
+  "balenie_popis": "250 g"
+ }
+]

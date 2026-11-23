@@ -5,16 +5,16 @@
  "kuchyna": "Talianska",
  "zdroj": "Varecha.sk – Bruschetta (autor: podravka)",
  "zdroj_url": "https://varecha.pravda.sk/recepty/bruschetta/66798-recept.html",
- "porcie": 8,
+ "porcie": 4,
  "cas": "20 min",
- "kcal_na_porciu": 395,
- "popis": "Komerčný recept<br />Nečakane vám prišla návšteva a radi by ste im ponúkli niečo rýchle a chutné? Nech sa páči! Vyskúšaj tento recept \r\nna skvelé jednoduché bruschetty.",
+ "kcal_na_porciu": 337,
+ "popis": "Nečakane vám prišla návšteva a radi by ste im ponúkli niečo rýchle a chutné? Nech sa páči! Vyskúšaj tento recept \r\nna skvelé jednoduché bruschetty.",
  "ingrediencie": [
   {
    "nazov": "Bageta",
-   "mnozstvo": null,
-   "jednotka": "",
-   "poznamka": "francúzsky chlieb, normálny chlieb"
+   "mnozstvo": 240,
+   "jednotka": "g",
+   "poznamka": "8 krajcov; francúzsky chlieb alebo normálny chlieb"
   },
   {
    "nazov": "Olivový olej",
@@ -70,7 +70,6 @@
  "tagy": [
   "raňajky",
   "sendvič",
-  "vajce",
   "vegetariánske"
  ]
 }

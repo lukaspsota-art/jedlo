@@ -1,0 +1,35 @@
+[
+ {
+  "kluc": "kakaové bôby",
+  "oddelenie": "Pečenie a sladké",
+  "alergeny": [],
+  "kcal": 570,
+  "bielkoviny": 11,
+  "tuky": 50,
+  "sacharidy": 11,
+  "hustota": 0.6,
+  "meso": false,
+  "cena100": 2.5,
+  "vlaknina": 18,
+  "sodik": 10,
+  "balenie_g": 100,
+  "balenie_popis": "100 g drvené"
+ },
+ {
+  "kluc": "nové korenie",
+  "oddelenie": "Korenie a bylinky",
+  "alergeny": [],
+  "kcal": 263,
+  "bielkoviny": 6.1,
+  "tuky": 8.7,
+  "sacharidy": 50.5,
+  "g_za_ks": 0.2,
+  "hustota": 0.5,
+  "meso": false,
+  "cena100": 6,
+  "vlaknina": 21.6,
+  "sodik": 77,
+  "balenie_g": 20,
+  "balenie_popis": "20 g celé guľôčky"
+ }
+]

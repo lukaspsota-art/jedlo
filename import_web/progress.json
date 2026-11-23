@@ -1,0 +1,50 @@
+{
+ "raw_kat": {
+  "bezmaso": 24,
+  "dezerty": 25,
+  "maso": 57,
+  "pecenie": 10,
+  "polievky": 32,
+  "prilohy": 25,
+  "ranajky": 30,
+  "salaty": 25,
+  "sendvice": 40,
+  "vyradene": 19
+ },
+ "raw_web": {
+  "bbcgf": 49,
+  "birdfood": 45,
+  "lovelemons": 18,
+  "meddish": 38,
+  "natasha": 54,
+  "pinch": 42,
+  "wellplated": 41
+ },
+ "staging_kat": {
+  "bezmaso": 1,
+  "dezerty": 2,
+  "maso": 2,
+  "pecenie": 1,
+  "polievky": 1,
+  "prilohy": 1,
+  "ranajky": 1,
+  "salaty": 1
+ },
+ "staging_web": {
+  "bbcgf": 3,
+  "natasha": 7
+ },
+ "preskocene": 379,
+ "ciel": {
+  "sendvice": 40,
+  "ranajky": 30,
+  "polievky": 40,
+  "maso": 70,
+  "bezmaso": 40,
+  "prilohy": 25,
+  "salaty": 25,
+  "dezerty": 40,
+  "pecenie": 30
+ },
+ "cas": "2026-10-20 20:46"
+}

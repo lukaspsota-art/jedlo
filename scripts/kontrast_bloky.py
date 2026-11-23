@@ -55,6 +55,7 @@ PARY = [
     ("signal", "zem", AA_TEXT), ("signal", "doska", AA_TEXT), ("signal", "tint", AA_TEXT),
     ("zlato", "zem", AA_TEXT), ("zlato", "doska", AA_TEXT), ("zlato", "tint", AA_TEXT),
     ("na-tlaci", "tlac", AA_TEXT),
+    ("na-bloku", "text", AA_TEXT),  # primárne tlačidlo: --akcent-tlac = --text, popis --na-bloku
     # --okraj ohraničuje OVLÁDACIE prvky (tlačidlá, polia, chipy) → 1.4.11 = 3:1.
     # --linka je vlasový oddeľovač, nie ohraničenie ovládania — vypisuje sa informatívne.
     ("okraj", "zem", AA_VELKY), ("okraj", "doska", AA_VELKY), ("okraj", "tint", AA_VELKY),
@@ -126,6 +127,22 @@ def main():
     print("    %-9s na varení %5.2f  (prah %.1f)  %s" % ("text", v, AA_TEXT, "OK" if v >= AA_TEXT else "PADÁ"))
     if v < AA_TEXT:
         zle.append("varenie/text = %.2f" % v)
+
+    # farebné témy (kolo 4): paleta prepisuje plochy a text nad základnou svetlou/tmavou sadou
+    for pal in sorted(set(re.findall(r':root\[data-paleta="([a-z]+)"\]\{', blok))):
+        def jedno(sel):
+            m = re.search(re.escape(sel) + r"\s*\{([^}]*)\}", blok)
+            if not m:
+                sys.exit("nenašiel som %r" % sel)
+            return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", m.group(1)))
+        sv = dict(svetla, **jedno(':root[data-paleta="%s"]' % pal))
+        tm_p = jedno(':root[data-paleta="%s"] body.dark' % pal)
+        tm = dict(tmava, **tm_p)
+        zle += skontroluj("paleta %s — svetlá" % pal, sv)
+        zle += skontroluj("paleta %s — tmavá" % pal, tm)
+        sy = jedno(':root[data-paleta="%s"] body:not(.svetla)' % pal)
+        if sy != tm_p:
+            zle.append("paleta %s: systémová tmavá sa líši od body.dark" % pal)
 
     print()
     if zle:

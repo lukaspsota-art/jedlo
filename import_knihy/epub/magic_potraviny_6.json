@@ -1,0 +1,36 @@
+[
+  {
+    "kluc": "sušené mlieko",
+    "oddelenie": "Trvanlivé a konzervy",
+    "alergeny": [
+      "mlieko"
+    ],
+    "kcal": 496,
+    "bielkoviny": 26.3,
+    "tuky": 26.7,
+    "sacharidy": 38.4,
+    "hustota": 0.5,
+    "meso": false,
+    "cena100": 1.6,
+    "vlaknina": 0,
+    "sodik": 371,
+    "balenie_g": 400,
+    "balenie_popis": "400 g vrecko"
+  },
+  {
+    "kluc": "acai pyré",
+    "oddelenie": "Mrazené",
+    "alergeny": [],
+    "kcal": 70,
+    "bielkoviny": 1,
+    "tuky": 5,
+    "sacharidy": 4,
+    "hustota": 1,
+    "meso": false,
+    "cena100": 2.5,
+    "vlaknina": 3,
+    "sodik": 10,
+    "balenie_g": 400,
+    "balenie_popis": "4 × 100 g mrazené"
+  }
+]

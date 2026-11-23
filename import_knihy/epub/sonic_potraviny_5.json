@@ -1,0 +1,73 @@
+[
+ {
+  "kluc": "hrozienka v čokoláde",
+  "oddelenie": "Pečenie a sladké",
+  "alergeny": [
+   "mlieko",
+   "sója"
+  ],
+  "kcal": 390,
+  "bielkoviny": 4.1,
+  "tuky": 15,
+  "sacharidy": 68,
+  "g_za_ks": null,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 1.5,
+  "vlaknina": 3.5,
+  "sodik": 36,
+  "balenie_g": 100,
+  "balenie_popis": "100 g"
+ },
+ {
+  "kluc": "tekvicový prášok",
+  "oddelenie": "Ostatné",
+  "alergeny": [],
+  "kcal": 340,
+  "bielkoviny": 9.6,
+  "tuky": 1.4,
+  "sacharidy": 73,
+  "g_za_ks": null,
+  "hustota": 0.5,
+  "meso": false,
+  "cena100": 3,
+  "vlaknina": 14,
+  "sodik": 20,
+  "balenie_g": 100,
+  "balenie_popis": "100 g"
+ },
+ {
+  "kluc": "taro v prášku",
+  "oddelenie": "Ostatné",
+  "alergeny": [],
+  "kcal": 350,
+  "bielkoviny": 4,
+  "tuky": 0.5,
+  "sacharidy": 82,
+  "g_za_ks": null,
+  "hustota": 0.5,
+  "meso": false,
+  "cena100": 3,
+  "vlaknina": 10,
+  "sodik": 30,
+  "balenie_g": 100,
+  "balenie_popis": "100 g"
+ },
+ {
+  "kluc": "kokosový nápoj",
+  "oddelenie": "Mliečne a vajcia",
+  "alergeny": [],
+  "kcal": 20,
+  "bielkoviny": 0.1,
+  "tuky": 0.9,
+  "sacharidy": 2.7,
+  "g_za_ks": null,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 0.25,
+  "vlaknina": 0.1,
+  "sodik": 52,
+  "balenie_g": 1000,
+  "balenie_popis": "1 l"
+ }
+]

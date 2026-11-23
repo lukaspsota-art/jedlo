@@ -1,0 +1,50 @@
+[
+ {
+  "kluc": "fazuľa adzuki",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 329,
+  "bielkoviny": 19.9,
+  "tuky": 0.5,
+  "sacharidy": 50.3,
+  "hustota": 0.8,
+  "meso": false,
+  "cena100": 0.8,
+  "vlaknina": 12.7,
+  "sodik": 5,
+  "balenie_g": 500,
+  "balenie_popis": "500 g sušená"
+ },
+ {
+  "kluc": "nopál",
+  "oddelenie": "Trvanlivé a konzervy",
+  "alergeny": [],
+  "kcal": 16,
+  "bielkoviny": 1.3,
+  "tuky": 0.1,
+  "sacharidy": 1.1,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 1.2,
+  "vlaknina": 2.2,
+  "sodik": 21,
+  "balenie_g": 440,
+  "balenie_popis": "pohár 440 g (nopalitos)"
+ },
+ {
+  "kluc": "kaktusová voda",
+  "oddelenie": "Nápoje",
+  "alergeny": [],
+  "kcal": 19,
+  "bielkoviny": 0,
+  "tuky": 0,
+  "sacharidy": 4.6,
+  "hustota": 1,
+  "meso": false,
+  "cena100": 0.6,
+  "vlaknina": 0,
+  "sodik": 5,
+  "balenie_g": 330,
+  "balenie_popis": "330 ml (voda z opuncie)"
+ }
+]

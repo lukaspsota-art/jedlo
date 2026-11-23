@@ -1,0 +1,36 @@
+[
+ {
+  "kluc": "tobiko",
+  "oddelenie": "Mrazené",
+  "alergeny": [
+   "ryby"
+  ],
+  "kcal": 140,
+  "bielkoviny": 22,
+  "tuky": 6.4,
+  "sacharidy": 1.5,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 7,
+  "vlaknina": 0,
+  "sodik": 900,
+  "balenie_g": 100,
+  "balenie_popis": "100 g"
+ },
+ {
+  "kluc": "kuracie nôžky",
+  "oddelenie": "Mäso a ryby",
+  "alergeny": [],
+  "kcal": 215,
+  "bielkoviny": 19.4,
+  "tuky": 14.6,
+  "sacharidy": 0.2,
+  "hustota": 1,
+  "meso": true,
+  "cena100": 0.4,
+  "vlaknina": 0,
+  "sodik": 67,
+  "balenie_g": 500,
+  "balenie_popis": "500 g"
+ }
+]

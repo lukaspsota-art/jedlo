@@ -176,6 +176,22 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
     assert.ok(parov > 0, "test nemal čo porovnať");
     assert.strictEqual(zle, 0, zle + " carryoverov C→A na " + parov + " dvojiciach týždňov");
   });
+  // Príloha hlavného jedla nie je len `prf:` ryža/zemiaky/cestoviny — generátor strieda aj recepty
+  // z kategórie Príloha (PRILOHY_RECEPTY). Recept-príloha je varený recept, takže ho kryjú aj dve
+  // kontroly vyššie; tu sa overuje, že sa naozaj objaví a sedí ku kuchyni hlavného jedla.
+  ok("hlavné jedlo dostáva aj recepty z kategórie Príloha a tie sedia ku kuchyni", () => {
+    let recept = 0; const zle = [];
+    tyzdne.forEach(t => t.bloky.forEach(b => Object.keys(b.sloty).filter(sl => app.jeHlavnyChodSlot(sl)).forEach(sl => {
+      const h = b.sloty[sl][0], p = b.sloty[sl][1];
+      if (!p || String(p).indexOf("prf:") === 0) return;
+      recept++;
+      const hr = app.komponent(h);
+      if (!app.prilohyPreKuchynu(app.kuchynaPrilohy(hr.kuchyna)).includes(p)) zle.push(hr.kuchyna + " → " + p);
+    })));
+    console.log("      (" + recept + " receptov-príloh)");
+    assert.ok(recept > 0, "generátor nedal ani jednu prílohu z kategórie Príloha");
+    assert.strictEqual(zle.length, 0, "príloha nesedí ku kuchyni: " + zle.join(", "));
+  });
 
   nadpis("\nD4 — 4 jedlá a ich poradie");
   ok("default sloty sú presne Raňajky, Obed, Večera, Snack", () => {
@@ -288,7 +304,8 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
     nak.planovaneRecepty().forEach(r => (r.ingrediencie || []).forEach(i => {
       const p = nak.najdiPotravinu(i.nazov);
       const j = (i.jednotka || "").toLowerCase().trim();
-      const kandidati = p ? [p.kluc] : ["u|" + i.nazov.toLowerCase() + "|" + j, i.nazov.toLowerCase()];
+      // nákup zoskupuje synonymá pod `kanon` (v32): kvasená kapusta → kyslá kapusta
+      const kandidati = p ? [p.kluc, nak.kanonKluc(p.kluc)] : ["u|" + i.nazov.toLowerCase() + "|" + j, i.nazov.toLowerCase()];
       if (!kandidati.some(k => kluce.has(k))) chyba.push(r.id + " / " + i.nazov + " (" + i.mnozstvo + " " + j + ")");
     }));
     assert.strictEqual(chyba.length, 0, chyba.length + " surovín vypadlo z nákupu: " + chyba.slice(0, 8).join(" · "));
@@ -317,9 +334,10 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
     tyzdne.forEach(t => t.bloky.forEach(b => Object.keys(b.sloty).forEach(() => spolu++)));
     // faktory z reálneho behu (zber ich má v kcal už zarátané) — kontrolujeme priamo planF appky
     Object.values(nak.S.planF).forEach(d => Object.values(d || {}).forEach(f => {
-      spolu++; if (f < 0.85 - 1e-9 || f > 1.15 + 1e-9) mimo++;
+      // v34: faktor JEDNÉHO jedla smie byť 0,7–1,5 (FAKTOR_SLOT_MIN/MAX — ručná porcia, menšia večera); 0,85–1,15 je pásmo dňa
+      spolu++; if (f < nak.FAKTOR_SLOT_MIN - 1e-9 || f > nak.FAKTOR_SLOT_MAX + 1e-9) mimo++;
     }));
-    assert.strictEqual(mimo, 0, mimo + " faktorov mimo pásma 0,85–1,15");
+    assert.strictEqual(mimo, 0, mimo + " faktorov jedla mimo pásma " + nak.FAKTOR_SLOT_MIN + "–" + nak.FAKTOR_SLOT_MAX);
   });
   ok("faktor NEZNIŽUJE navarené množstvo — pocetPorciiDna ním delí", () => {
     // celkové navarené kcal dňa = základ × počet porcií; faktor sa vykráti.
@@ -402,6 +420,75 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
   // ── D8: pravidlá musia platiť aj pri NEŠTANDARDNOM rozvrhu ────────────────
   // Používateľ si rozvrh prestavuje (2 bloky, 4 bloky, jeden blok cez celý týždeň).
   // Doménové pravidlá batch cookingu sa tým nesmú rozsypať.
+  nadpis("\nD9 — veľkosť porcie má každé jedlo zvlášť (v34)");
+  {
+    let dni = 0, vPasme = 0, rozne = 0, snackIne = 0, mimoMedzi = 0, dopytZle = 0;
+    for (const seed of SEEDS.slice(0, 3)) {
+      const a = novy(seed, { profil: { osoby: 2, kcal: 2500, stravnici: [{ nazov: "A", kcal: 2500 }, { nazov: "B", kcal: 1800 }] } });
+      await a.generujJedalnicek(true);
+      for (let di = 0; di < 7; di++) { const sl = a.slotyDna(di).filter(s => a.slotIds(di, s).length); if (!sl.length) continue; dni++;
+        const k = sl.reduce((x, s) => x + a.mealKcal(a.slotIds(di, s)) * a.pf(di, s), 0);
+        if (Math.abs(k / 2500 - 1) <= 0.1) vPasme++;
+        const fs = new Set(sl.filter(s => s !== "Snack").map(s => a.pf(di, s))); if (fs.size > 1) rozne++;
+        if (sl.includes("Snack") && a.pf(di, "Snack") !== 1) snackIne++;
+        sl.forEach(s => { const f = a.pf(di, s); if (f < a.FAKTOR_SLOT_MIN - 1e-9 || f > a.FAKTOR_SLOT_MAX + 1e-9) mimoMedzi++; });
+        // navarené množstvo dňa = dopyt domácnosti (4300 kcal), aj keď majú jedlá rôzne faktory
+        const nav = sl.reduce((x, s) => x + a.mealKcal(a.slotIds(di, s)) * a.pocetPorciiDna(di, s) * a.pf(di, s), 0);
+        if (Math.abs(nav / 4300 - 1) > 0.02) dopytZle++; }
+    }
+    ok(`2500 kcal: deň v ±10 % cieľa (${vPasme}/${dni})`, () => assert.strictEqual(vPasme, dni));
+    ok(`jedlá dňa majú rôzne veľkosti porcie aspoň niekde (${rozne}/${dni} dní)`, () => assert.ok(rozne > 0));
+    ok(`snack (kúpené balenie) sa neškáluje (${snackIne})`, () => assert.strictEqual(snackIne, 0));
+    ok(`faktor jedla je v 70–150 % (${mimoMedzi} mimo)`, () => assert.strictEqual(mimoMedzi, 0));
+    ok(`navarené množstvo dňa = dopyt domácnosti (${dopytZle} dní mimo ±2 %)`, () => assert.strictEqual(dopytZle, 0));
+  }
+
+  nadpis("\nD11 — pevná porcia: bageta/sendvič/wrap/burger/pita a kúpený výrobok sa zje celý (v35)");
+  {
+    let pevnych = 0, zlyKus = 0, zlyNakup = 0, osobodni = 0, vPasme = 0, ticho = 0;
+    for (const seed of SEEDS.slice(0, 3)) {
+      const a = novy(seed, { profil: { osoby: 2, kcal: 1800, stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1400 }] } });
+      await a.generujJedalnicek(true);
+      const l = a.stravniciList();
+      for (let di = 0; di < 7; di++) { const sl = a.slotyDna(di).filter(s => a.slotIds(di, s).length); if (sl.length < 2) continue;
+        sl.filter(s => a.pevnySlot(di, s)).forEach(s => { pevnych++;
+          if (a.pf(di, s) !== 1 || l.some(p => a.porciaOsoby(p, di, s) !== 1)) zlyKus++;
+          if (Math.abs(a.mnozMult(di, s) - 2) > 1e-9) zlyNakup++; });
+        const nes = a.pevneNesedi(di).map(o => o.p);
+        l.forEach(p => { osobodni++; const k = sl.reduce((x, s) => x + a.mealKcal(a.slotIds(di, s)) * a.porciaOsoby(p, di, s), 0), T = p.kcal * a.podielOsoby(p, di);
+          if (Math.abs(k / T - 1) <= 0.1) vPasme++; else if (!nes.includes(p)) ticho++; }); }
+    }
+    ok(`pevné sloty v pláne existujú (${pevnych})`, () => assert.ok(pevnych > 0));
+    ok(`pevný slot = faktor 1 pre každého stravníka (${zlyKus} zlých)`, () => assert.strictEqual(zlyKus, 0));
+    ok(`nákup pevného slotu = 2 kusy pre 2 stravníkov (${zlyNakup} zlých)`, () => assert.strictEqual(zlyNakup, 0));
+    ok(`Výživa po osobách: deň v ±10 % cieľa (${vPasme}/${osobodni})`, () => assert.ok(vPasme >= osobodni * 0.95));
+    ok(`deň mimo ±10 % bunka vždy prizná (${ticho} potichu)`, () => assert.strictEqual(ticho, 0));
+  }
+
+  nadpis("\nD10 — kolo 3: jem mimo domu, jeden hrniec, dieťa podľa veku, strop mäsa");
+  {
+    const a = novy(SEEDS[0], { profil: { osoby: 1, kcal: 2200, mimo: "Obed", stravnici: [{ nazov: "A", kcal: 2200 }] } });
+    await a.generujJedalnicek(true);
+    let zle = 0; for (let di = 0; di < 7; di++) { const sl = a.slotyDna(di), k = sl.reduce((x, s) => x + a.mealKcal(a.slotIds(di, s)) * a.pf(di, s), 0);
+      if ((di < 5) === sl.includes("Obed") || Math.abs(k / a.cielDna(di) - 1) > 0.1) zle++; }
+    ok(`obed mimo domu: Po–Pi bez obeda, cieľ dňa sa zmenší a deň ho trafí (${zle} zlých dní)`, () => assert.strictEqual(zle, 0));
+    ok("cieľ pracovného dňa je menší o podiel obeda", () => assert.ok(a.cielDna(0) < 2200 * 0.75 && a.cielDna(5) === 2200));
+    const b = novy(SEEDS[0], { profil: { osoby: 1, kcal: 2200, jedenHrniec: true, stravnici: [{ nazov: "A", kcal: 2200 }] } });
+    await b.generujJedalnicek(true);
+    ok("jeden hrniec: večera je to isté jedlo ako obed v každom dni", () => {
+      for (let di = 0; di < 7; di++) assert.strictEqual(b.slotIds(di, "Večera")[0], b.slotIds(di, "Obed")[0], b.DNI[di]); });
+    const c = novy(SEEDS[0], { profil: { osoby: 2, kcal: 2000, stravnici: [{ nazov: "A", kcal: 2000 }, { nazov: "Ema", kcal: 2000 }] } });
+    c.zmenStravnika(1, "typ", "dieta4");
+    ok("Dieťa 4–6 r.: kcal 1350 a domácnosť je citlivá (bez alkoholu, surového…)", () => {
+      assert.strictEqual(c.S.profil.stravnici[1].kcal, 1350); assert.ok(c.domacnostCitliva()); });
+    let nad = 0, tyz = 0;
+    for (const seed of SEEDS.slice(0, 3)) { const d = novy(seed, { profil: { osoby: 1, kcal: 2500, stravnici: [{ nazov: "A", kcal: 2500 }] } });
+      for (let w = 0; w < 3; w++) { d.S.viewOd = d.pridajDni(PONDELOK, w * 7); await d.generujJedalnicek(true); tyz++;
+        let g = 0; for (let di = 0; di < 7; di++) d.slotyDna(di).forEach(sl => { const r = d.komponent(d.slotIds(di, sl)[0]); if (r && d.isMain(r)) g += d.cerveneG(r).g * d.pf(di, sl); });
+        if (g > 900) nad++; } }
+    ok(`2500 kcal: červené a spracované mäso nad ~900 g surového za týždeň len výnimočne (${nad}/${tyz})`, () => assert.ok(nad <= Math.ceil(tyz * 0.15)));
+  }
+
   nadpis("\nD8 — neštandardné rozdelenie blokov (2 / 4 / 1 blok)");
   const ROZVRHY_TEST = [
     { meno: "2 bloky (Po–St, Št–Ne)", hranice: [true, false, false, true, false, false, false], ocak: "[[0,1,2],[3,4,5,6]]" },
@@ -562,7 +649,9 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
       const dvakrat = [...pocet].filter(([, n]) => n > 1).map(([k]) => k);
       assert.strictEqual(dvakrat.length, 0, "rovnaký názov má viac receptov: " + dvakrat.join(", "));
       const meso = bez.RECEPTY.filter(r => /^(Dezert|Nápoj|Kokteil)$/.test(r.kategoria)
-        && (r.ingrediencie || []).some(i => { const p = bez.najdiPotravinu(i.nazov); return p && p.meso; })).map(r => r.id);
+        // od 8. 10. majú `meso` aj želatína, masť a vývar (vegetarián) — dezert so želatínou je v poriadku,
+        // test stráži pokazené dáta („Ovocný špíz" s klobásou), teda surovinu z oddelenia mäsa
+        && (r.ingrediencie || []).some(i => { const p = bez.najdiPotravinu(i.nazov); return p && p.meso && p.oddelenie === "Mäso a ryby"; })).map(r => r.id);
       assert.strictEqual(meso.length, 0, "dezert/nápoj s mäsom: " + meso.join(", "));
     });
   }
@@ -621,7 +710,8 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
         if ((s === "Obed" || s === "Večera") && a.kcalPorcia(r) < a.MIN_KCAL_HLAVNY) pod300++;
         if (s === "Raňajky") { const bazy = bl.map(b => a.ranajkyBaza(a.komponent(a.slotIds(b[0], "Raňajky")[0]))); if (new Set(bazy).size < bazy.length) bazaDupl++; }
         if (s === "Snack" && a.snackDoplnok(r)) { snackTreba++; if (a.slotIds(dni[0], s).length < 2) snackBez++; }
-        if (Math.abs(a.baseDayKcal(dni[0]) * a.pf(dni[0], s) / CIEL - 1) > 0.15) mimo++;
+        // v34: faktor má každé jedlo zvlášť — deň = súčet jedál, každé so svojím faktorom
+        if (Math.abs(a.slotyDna(dni[0]).reduce((x, sl) => x + kSlot(a, dni[0], sl), 0) / CIEL - 1) > 0.15) mimo++;
       }
       a.S.plan = JSON.parse(snap); a.S.planF = JSON.parse(snapF);
       for (let bi = 0; bi < bl.length; bi++) { a.regenerujBlok(bi); bl[bi].forEach(di => { blokDni++; if (!poradieOk(a, di)) blokZle++; }); }

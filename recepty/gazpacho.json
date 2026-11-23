@@ -6,52 +6,71 @@
  "zdroj": "TheMealDB – Quick gazpacho",
  "zdroj_url": "https://www.themealdb.com/meal/53173",
  "porcie": 4,
- "cas": "25 min",
- "kcal_na_porciu": 14,
- "popis": "Spanish · Starter",
+ "cas": "20 min",
+ "kcal_na_porciu": 224,
+ "popis": "Studená španielska polievka z čerstvej zeleniny, chleba a olivového oleja.",
  "ingrediencie": [
   {
-   "nazov": "Paradajkové pyré",
-   "mnozstvo": 250,
+   "nazov": "Paradajky",
+   "mnozstvo": 800,
+   "jednotka": "g",
+   "poznamka": "zrelé"
+  },
+  {
+   "nazov": "Uhorka",
+   "mnozstvo": 200,
    "jednotka": "g",
    "poznamka": ""
   },
   {
-   "nazov": "Čierne korenie",
-   "mnozstvo": 1,
-   "jednotka": "ks",
-   "poznamka": "nasekaná red"
+   "nazov": "Paprika červená",
+   "mnozstvo": 150,
+   "jednotka": "g",
+   "poznamka": ""
   },
   {
-   "nazov": "Chopped Red Chilli",
-   "mnozstvo": 1,
-   "jednotka": "ks",
+   "nazov": "Cibuľa",
+   "mnozstvo": 50,
+   "jednotka": "g",
    "poznamka": ""
   },
   {
    "nazov": "Cesnak",
-   "mnozstvo": 1,
+   "mnozstvo": 2,
    "jednotka": "strúčik",
-   "poznamka": "olúpaná drvená"
-  },
-  {
-   "nazov": "Sherry ocot",
-   "mnozstvo": 1,
-   "jednotka": "ČL",
    "poznamka": ""
   },
   {
-   "nazov": "Limetka",
-   "mnozstvo": null,
-   "jednotka": "podľa chuti",
+   "nazov": "Chlieb",
+   "mnozstvo": 60,
+   "jednotka": "g",
+   "poznamka": "biely, bez kôrky, namočený vo vode"
+  },
+  {
+   "nazov": "Olivový olej",
+   "mnozstvo": 4,
+   "jednotka": "PL",
+   "poznamka": ""
+  },
+  {
+   "nazov": "Sherry ocot",
+   "mnozstvo": 2,
+   "jednotka": "PL",
+   "poznamka": ""
+  },
+  {
+   "nazov": "Soľ",
+   "mnozstvo": 1,
+   "jednotka": "ČL",
    "poznamka": ""
   }
  ],
  "postup": [
-  "V mixéri (alebo tyčovým mixérom) rozmixuj do hladka paradajkové pyré, červenú papriku, čili, cesnak, sherry ocot a limetkovú šťavu.",
-  "Dochuť a podávaj s kockami ľadu."
+  "Paradajky, uhorku, papriku a cibuľu nahrubo nakrájaj, chlieb namoč do trochy vody.",
+  "Všetko spolu s cesnakom, olejom a octom rozmixuj do hladka, podľa potreby rozrieď studenou vodou.",
+  "Osoľ, dochuť a nechaj aspoň 2 hodiny vychladiť. Podávaj s kockami ľadu."
  ],
- "tipy": "Polievku dochuť až nakoniec. Počas varenia sa tekutina odparí a chute zosilnejú.",
+ "tipy": "Podávaj dobre vychladené; po noci v chladničke sa chute prepoja. Dochuť soľou a octom až pred podávaním.",
  "foto": "",
  "tagy": [
   "polievka",

@@ -6,7 +6,8 @@ Používateľský pohľad je v `PRECO_A_AKO.md` a `NAVOD.md`.
 > **Čísla označené ⟳ sa ešte hýbu** — do databázy pribúdajú recepty. Premeraj si ich sám:
 > `python3 generuj_kucharku.py` (počty a veľkosť) a `node scripts/metriky.js 30` (výživa, cena).
 > Stav, z ktorého tento súbor vychádza: 31. 8. 2026, **1995 receptov ⟳ · 1070 potravín ⟳ ·
-> 113 fotiek · `kucharka.html` 2,52 MB ⟳ · `data/app.js` 345 KB / 3874 riadkov**.
+> fotky pri 1988 receptoch ⟳ (súbory, `recepty/fotky/` 39 MB, stav 5. 10.) · `kucharka.html` 2,19 MB
+> bez fotiek ⟳ · `data/app.js` 345 KB / 3874 riadkov**.
 
 ## Čo to je
 Osobná **offline webová kuchárka** a **meal-prep plánovač** pre domácnosť (po slovensky).
@@ -42,14 +43,15 @@ vygenerovanom JS. Keď padne, **`kucharka.html` sa neprepíše** — starý buil
 
 ## Ako overiť
 - Syntax JS: `node --check data/app.js`
-- Celá sada (po každej zmene `app.js`) — **10 sád, 372 pomenovaných kontrol** (4. 10. 2026):
+- Celá sada (po každej zmene `app.js`) — **10 sád, 377 pomenovaných kontrol** (4. 10. 2026):
   ```
   node test_vypocty.js && node test_generator.js && node test_nakup.js && node test_ux.js \
     && node test_prepocty.js && node test_porcie.js && node test_jednotky.js \
-    && node test_parovanie.js && node test_pravidla.js && node test_odolnost.js
+    && node test_parovanie.js && node test_pravidla.js && node test_odolnost.js \
+    && node test_doska_alkohol.js
   node test_regresie.js     # 12 kontrol, MUSÍ hlásiť 0 otvorených chýb
   ```
-  (vypocty 37 · generator 19 · nakup 88 · ux 87 · jednotky 15 · parovanie 23 · pravidla 72 ·
+  (vypocty 37 · generator 19 · nakup 88 · ux 91 · jednotky 15 · parovanie 23 · pravidla 73 ·
   odolnost 31 · prepocty ✓ · porcie ✓)
 - **`test_regresie.js` je zoznam už opravených chýb**, nie bežný test. Každá kontrola vie,
   či má prejsť alebo padnúť; keď sa stav zmení, test to povie. Nulu treba udržať.
@@ -78,7 +80,11 @@ vygenerovanom JS. Keď padne, **`kucharka.html` sa neprepíše** — starý buil
 
 ## Konvencie a nástrahy
 - **Offline, single-file:** appka nesmie závisieť od CDN/siete (okrem voliteľnej Supabase
-  synchronizácie). Všetko sa vkladá inline — fonty aj fotky ako `data:` URI.
+  synchronizácie). Všetko sa vkladá inline — fonty ako `data:` URI. **Výnimka od v32: fotky
+  receptov sú súbory** `recepty/fotky/<id>.webp` vedľa HTML (build ich zrkadlí do
+  `docs/recepty/fotky/`). Inline by ~2200 fotiek nafúklo HTML z 2 na ~40 MB. `sw.js` ich
+  cachuje pri prvom zobrazení (cache-first), takže videná fotka je offline; nevidená offline
+  chýba a ostane emoji (`thumbHTML` / `onerror` v detaile). `--fotky=inline` stále existuje.
 - **`app.js` nesmie obsahovať literál `</script>`** (rozbil by inline vloženie).
 - Po úprave `app.js`/`sablona.html`/dát **vždy** spusti generátor.
 - Stav používateľa je v `localStorage` pod kľúčom **`kucharka_v2`** (obľúbené, hodnotenia, poznámky,
@@ -118,16 +124,41 @@ vsiaknutie?}], postup[], tipy, foto, tagy[], typ?`.
   **aj** 170 g masla v bešamele (zje sa celé). Chýbajúce/neplatné = 1 (dnešné správanie).
   Používané koeficienty: 0,12 nálev · 0,15 cestíčko · 0,18 trojobal · 0,20 kaluž na panvici ·
   0,25 plátky zeleniny · 0,30 marináda. Restovanie, zásmažka a nátierka príznak **nedostávajú**.
+  Mäso s kosťou dostane jedlý podiel (USDA refuse): 0,5 hovädzí chvost · 0,55 krídla · 0,7 rebrá
+  a paličky · 0,8 stehná s kosťou (zatiaľ len recepty z `scripts/import_knihy.js`).
 - `kcal_zdroj` má tri hodnoty: `"vypocet"` (dopočítané zo surovín, nekurátorované),
   `"korekcia_olej"`, prípadne chýba (kurátorované číslo).
 - `typ: "vyrobok"` = hotový kúpený výrobok (snacky, viď nižšie).
 - Kategórie: Raňajky, Hlavné jedlo, Cestoviny, Polievka, Šalát, Nátierka, Príloha, Pečivo, Snack,
   Dezert, Kokteil, Nápoj.
 - **Fotka sa neviaže cez pole `foto`, ale konvenciou súboru.** Ak je `foto` prázdne, build skúsi
-  `recepty/fotky/<id>.webp` a vloží ho ako base64. Dnes je v priečinku **113 fotiek, z toho 54
-  sedí na existujúci recept** — zvyšných 59 patrí receptom, ktoré vypadli pri čistke dát vo
-  vlne 3, a `recepty/fotky/` aj `ZDROJE.json` by sa mali od nich vyčistiť. Rozpočet na inline
-  fotky je `FOTKY_ROZPOCET_MB = 2,5` — nie je to tvrdý limit, build to len vypíše.
+  `recepty/fotky/<id>.webp` a do `foto` zapíše názov súboru (`--fotky=subor`, predvolené od v32).
+  59 fotiek patrí receptom, ktoré vypadli pri čistke dát vo vlne 3 — `recepty/fotky/` aj
+  `ZDROJE.json` by sa mali od nich vyčistiť. `FOTKY_ROZPOCET_MB` platí len pre `--fotky=inline`.
+- **Odkiaľ sú fotky:** `scripts/stiahni_fotky.py` — TheMealDB/TheCocktailDB, Wikibooks a od v32
+  **full-text Commons (`--zdroj hladaj`)** podľa `scripts/foto_dopyty.json` (`{id: [konkrétny
+  anglický/domáci dopyt, záložný]}`, písané ručne — strojový preklad SK názvu na Commons nesadne).
+  Len voľné licencie (`VOLNE_LICENCIE`), jeden súbor = jeden recept (okrem kúpených výrobkov
+  a behu s `--zdielat`), na šírku má prednosť.
+  Fotka je **ilustračná** (druh jedla, nie tento recept). **Od 6. 10. 2026 detail popis/atribúciu
+  fotky NEukazuje** (voľba používateľa; `FOTO_ZDROJE` sa ďalej vkladá, len sa nekreslí) a fotku
+  ukazuje celú, bez orezu na 16:9. Vybrané
+  fotky treba **prezrieť zrakom**; zlú vyhodí `--zamietni id,…` (zapíše súbor do
+  `scripts/foto_zamietnute.json`) a ďalší beh `hladaj` vezme ďalšieho kandidáta. Nové fotky
+  sú 480×270 WebP q62 (~19 KB), staršie 320×180. Varecha, BBC GF, Allrecipes sú zakázané.
+  **Namerané v októbri 2026:** prvé kolo dalo 2128 fotiek, zrakom vyradených 483 (22 %);
+  náhrady (`--zdielat`) 492, z nich vyradených 220. Výsledok 1988 receptov s fotkou (88 %).
+  Najslabšie sú kúpené výrobky (77 %) — Commons nemá fotky „skyr mango" ani „proteínový nápoj"
+  a vracia ľudí v kuchyni či regály.
+  **Pixel art (9. 10. 2026): každý recept má obrázok.** Kontrola všetkých 3862 fotiek
+  (kontaktné hárky, 8 agentov + ručné overenie) vyradila 151 zlých (ľudia, regály, mapy,
+  surové mäso pri hotovom jedle, iné jedlo) cez `--zamietni`; 18 osirelých fotiek zmazaných.
+  Recept bez fotky (509: 358 bez fotky + 151 vyradených, väčšinou herné kuchárky bez fotky
+  v knihe a kúpené výrobky) dostal **`scripts/pixel_art_fotky.py`**: 96×54 px ×5 = 480×270,
+  bezstratové WebP, druh obrázka z názvu (`druh()` — hlavné podstatné meno pred „s/v/na“,
+  `hlava_nazvu`), farby zo surovín vážené množstvom, koktaily na bare v správnom pohári.
+  V `ZDROJE.json` má `pixelart: true`. Skutočnú fotku namiesto neho: `stiahni_fotky.py
+  --zamietni id` a potom `--zdroj hladaj` (pixel art súbor `hladaj` inak nechá tak).
 
 **Potravina** (`potraviny.json`): `kluc`, `oddelenie`, `alergeny[]`, `kcal/bielkoviny/tuky/sacharidy`
 na 100 g, `cena100` €/100 g (**`null` = neznáma cena, `0` = naozaj zadarmo**), `g_za_ks?`
@@ -152,6 +183,20 @@ názvu. Výsledok je cachovaný.
   uvidí gramáž bez prípravy. Kryje `e2e/testy/03-detail.js`.
   **Príloha škáluje cez `aktPorcie`, nie cez vlastné porcie** — inak sa po prepnutí porcií
   2→4 zdvojnásobí hlavné jedlo a ryža ostane na dvoch.
+  **Príloha môže byť aj skutočný recept z kategórie Príloha.** `prilohaPre` strieda základné
+  `prf:` tokeny (index 0 = doterajšia voľba) s **ručným zoznamom `PRILOHY_RECEPTY`** — 29 receptov
+  v 5 rodinách; k ázijskej kuchyni len ryža, knedľa a kapusta len k stredoeurópskej
+  (`kuchynaPrilohy`). Zoznam, nie filter: kategória Príloha je zmes (omáčky, nakladačky, chipsy,
+  pečivo, celé jedlá ako sviečková) a `diety().veg` je na nej nespoľahlivé — **nový recept-príloha
+  sa do generátora dostane až zápisom do zoznamu.** Recept-príloha je varený recept: ide do
+  `ctx.pouzite` (bez opakovania naprieč blokmi; `vratSlot`/`prehodSlot` ho uvoľňujú cez
+  `_uvolniKomp` pre KAŽDÝ slot, nie len snack), rešpektuje najkratší stupeň pamäte (~2 týždne),
+  má vlastný riadok v bunke a `_prilohySlotu` ho pripojí aj do detailu hlavného jedla.
+  Druh prílohy je memo na recept (`_prilohaDruh`), profil sa overuje až na vybranom kandidátovi
+  (`_prilohaPrejde` cez `_genCache.pril`) — `prilohaPre` je v kľúči cache `jedloVyziva` a
+  `receptById` je lineárne. Jedlo so sacharidom (`maCarb`) prílohu nedostane vôbec, preto je
+  recept-príloha len pri ~5 % hlavných jedál (28 % poolu potrebuje prílohu, generátor ich berie
+  menej). Kryje `test_pravidla.js` D3.
   **Dlaždice `#nutri` sú za SAMOTNÝ recept, `#nutri-spolu` pripočíta prílohu** („S prílohou:
   618 kcal/porcia"). Bunka plánu sčítava `kcalPorcia` za celý slot, takže bez toho riadku
   svieti v pláne 618 a v detaile 420 — dve čísla za to isté jedlo. `porcie` prílohy je 1
@@ -192,7 +237,8 @@ názvu. Výsledok je cachovaný.
     medián týždňa 101 / 107 / 114 / 122 €, výživa na každej úrovni rovnaká (0 % dní pod 80 g).
     Brzda sa nasycuje (3,2 ≈ 2,6 a 5,5 ≈ 4,2), preto tie hodnoty — nemeň ich bez merania.
   - **Filter zdrojov (v26, TVRDÝ od v31):** `S.profil.zdrojeOff` je „|"-oddelený zoznam vypnutých **rodín**
-    zdrojov; rodinu vyrába `zdrojRodina(r)` (prvý segment pred pomlčkou, bez zátvorky a bez
+    zdrojov (vedľa toho je v Receptoch obyčajný filter `#f-zdroj` „Všetky zdroje", plní ho
+    `naplnKuchyne` len zapnutými rodinami); rodinu vyrába `zdrojRodina(r)` (prvý segment pred pomlčkou, bez zátvorky a bez
     rímskeho dielu — z 2200 rôznych polí `zdroj` vypadne 23 rodín), zoznam pre Nastavenia
     `zdrojeList()`. **Gate je v `prejdeProfil`** (v31, používateľ chcel „nikde"): vypnutý zdroj
     nie je v Receptoch, hľadaní, pickeri, návrhoch, 🎲, generátore ani na Domove. Recept, ktorý
@@ -222,6 +268,24 @@ názvu. Výsledok je cachovaný.
   surovina 1 > popis/zdroj 0) v mriežke aj v pickri a `hladaSuroviny` píše na kartu „🥕 sedí: …“.
   Kúpené výrobky sú v kolekciách a pri radení (okrem A–Z) skryté za prepínačom `#vyrobky-prep`.
   Prázdny výsledok (`prazdnyHTML`) radí a priznáva zhody vo vypnutých zdrojoch/skrytých.
+- **„🍳 Čo uvarím z toho, čo mám" (v32)** — okno z Domova (`otvorCoUvarim`, zo Špajze
+  `otvorCoUvarim(true)` pripíše platné zásoby). Zoznam sa pamätá v **`S.mamDoma`** a je zámerne
+  NEZÁVISLÝ od `S.domaNakup` („Mám doma" v Nákupe) — čo napíšeš sem, nákup nezmenší.
+  `coUvarim(tok)`: bez kúpených výrobkov a nápojov, `chyba ≤ 2 && mame > chyba`, radenie
+  chýba ↑ → využité ↑ → obľúbenosť. **Soľ, korenie (≤ 25 g), voda a olej** (okrem oleja na
+  vyprážanie) sú `_samozrejme` — nerátajú sa ani do „mám", ani do „chýba". Kryje `test_ux.js` v32
+  a `e2e/testy/01-smoke.js`.
+- **„🍸 Môj bar" (v33, ako appka My Cocktail Bar)** — okno `otvorBar()` z Domova (⋯ Viac),
+  globálneho „⋯ Viac" a z Receptov pri chipe Kokteil (`#bar-cta`). Zaškrtnuté suroviny sú
+  v **`S.bar`** („|"-zoznam KĽÚČOV potravín, nie textu). Checklist (`barKatalog`) aj skóre
+  (`barSkore`) idú z jedného `barKluc` = `kanonKluc(najdiPotravinu())`, takže sa nerozídu.
+  Surovina bez množstva = ozdoba a nepočíta sa; ľad/voda/cukor/soľ sú samozrejmosť.
+  Sekcie: namiešaš hneď · chýba 1 vec · `coDokupit` (vec, ktorá ako JEDINÁ chýba najviacerým
+  drinkom). Chipy podľa `zakladDrinku` (alkohol s najväčším množstvom; Campari/vermút/bitter =
+  „Aperitívy a bitter"). `BAR_NAHRADY`: všeobecnú „Whisky"/„Rum" v recepte splní konkrétny druh
+  (bourbon, škótska, biely/tmavý rum), opačne nie; biely a tmavý rum sú dve fľaše. Do nákupu cez
+  `pridajDoNakupu` (spoločné s „Čo uvarím"). **Nový kokteil musí mať každú tvoriacu surovinu
+  s číselným množstvom a názov, ktorý sadne na potravinu** — inak ho bar nevidí. Kryje `test_ux.js` v33.
 - Špajza: `S.spajza`, expirácie, min. zásoby → nákup, `odpisRecept` (FIFO podľa expirácie),
   `zasobaPlatna` (expirovaná ani záporná zásoba nezmenšuje nákup, nepočíta sa do odpisu ani do
   `chybaDoMinima` — „🧊 Doplniť zásoby“, Domov, riadok špajze).
@@ -507,6 +571,13 @@ aj s prepínačom bez zmeny.
   **súrodenec**-`<button>` (skutočný button vnútri `role="button"` by bol vnorený button).
 - Fokus: po otvorení modálu ide na `✕` (`_fokusDoModalu`), po zavretí sa vracia na prvok,
   z ktorého sa otváralo (`_vratFokus` v `zavri`, `zavriPick`, `zavriCook`, `dlgZavri`).
+- **Detail receptu a výber jedla sú na telefóne PANEL ZDOLA (v32)** — `#overlay`/`#pick-overlay`
+  v bloku `@media screen and (max-width:820px)` na konci témy. Hore 48 px stlmeného plánu (ťuk
+  zatvára), skroluje panel, nie prekrytie (lišta akcií sa lepí na jeho spodok). `max-height` je
+  `(100dvh − 48px) / var(--skala)`, lebo `.modal` má `zoom` — bez delenia by v Kuchyni pretiekol.
+  Nábeh je `translate` 220 ms **bez fill-mode**: trvalý transform by z panela urobil containing
+  block pre `position:fixed` menu `#m-det`. `screen` je nutné — A4 (794 px) spadá pod mobilnú MQ.
+  `#dlg-overlay` ostáva v strede, počítač bez zmeny.
 - Štýly viaž na **triedu, nie na element** (`select.f` nechalo `input.f` bez štýlu).
 - **V bunke plánu je 1 primárna akcia + `⋯ viac`** (`akcieSlotu`), rozdelenie blokov je v `⋯ Viac`
   (`otvorRozdelenie`). Nepridávaj ďalšie mini-linky do bunky — bolo ich 5 a plán vyzeral rozbito.
@@ -545,8 +616,8 @@ aj s prepínačom bez zmeny.
   + podreťazec) — voľný prefix zakazoval pri „zeler“ 443 receptov, z toho 344 bez zeleru (dnes 99).
   Zakázané „mäso“ blokuje všetko, čo nie je 🌱 veg. Diétny filter radšej blokuje viac;
   nepridávaj tam čisté `includes` na celý názov, prepustí skloňovanie.
-  Pozor: „Čo mám doma" (`skoreReceptu`) a `pridajChybajuceDoNakupu` majú **vlastný, voľnejší
-  algoritmus** — dve obrazovky s tým istým názvom sa preto správajú mierne inak. Je to otvorené.
+  „🍳 Čo uvarím z toho, čo mám" (`skoreReceptu`, v32) páruje cez **`jeDoma`** — to isté prísne
+  pravidlo ako „Mám doma" v Nákupe; `pridajChybajuceDoNakupu` berie jeho `chyba`, vlastnú kópiu nemá.
 - **Testuj obrazovky s dátami** — prázdny plán skryl 5 ovládacích prvkov na bunku aj malé ciele.
 
 ## Tlač (v25)
@@ -645,6 +716,33 @@ denník skutočného príjmu (nie plánu), `.ics` export plánu do kalendára.
 Varecha.sk 1282 · Fitrecepty (kniha) 303 · Kaufland 235 (z toho 187 kúpených snackov) ·
 Wikibooks Cookbook (CC BY-SA) 116 · BBC Good Food 17 · TheCocktailDB 12 · TheMealDB 10 ·
 RecipeTin Eats 5 · iné ~15.
+- **Kokteily (6. 10. 2026): 217** — IBA Official Cocktails 97 (Unforgettables, Contemporary
+  Classics, New Era; `zdroj_url` na iba-world.com, robots.txt povoľuje) a TheCocktailDB 111
+  (ručne prepísané: slovenský text, okrúhle ml, vlastný popis — strojový import z roku 2026
+  sa musel celý zmazať, `scripts/oprav_napoje.js`). Pridaných 57 potravín (likéry, bittery,
+  džúsy, sirupy). Fotky: TheCocktailDB z API, IBA z Commons — `stiahni_fotky.py --zdroj hladaj
+  --len id1,id2,…|predpona*` obmedzí beh na vybrané recepty; bez `--len` ide `hladaj` na VŠETKY
+  recepty bez fotky.
+- **Knihy a časopisy, ktoré používateľ prepíše do JSON** (Jamie Oliver – fritéza, Kaufland FOOD
+  5/2026): `import_knihy/*.json` + doplnky v `import_knihy/meta.js` (kategória, popis, premenovanie
+  surovín na kľúče `potraviny.json`) → `node scripts/import_knihy.js [--suroviny] [--zapis]`.
+  Jednotku zdroja necháva, ak sedí ±25 % s jeho `g_odhad`, inak píše gramy. kcal z knihy sa
+  preberá, chýbajúce sa dopočíta (`kcal_zdroj: "vypocet"`).
+- **EPUB herné kuchárky (Insight Editions, `Downloads\Kuchárky`, v33):** `py scripts/zber_epub.py
+  <kniha.epub> --kod=x` → `import_knihy/epub/x_raw.jsonl` + fotky (gitignore) → preklad agentmi
+  podľa `import_web/PREKLAD.md` (sekcia „Knihy“) → `node scripts/import_web.js --staging
+  import_knihy/epub/x_staging.jsonl --check|--import` (import skopíruje fotku do `recepty/fotky/`
+  a zapíše `ZDROJE.json` s `© vydavateľ`). Fotka = **skutočná fotka receptu z knihy**, nie voľná
+  licencia — publikovanie v `docs/` je výslovná voľba používateľa. Fotka sa páruje podľa
+  **dvojstrany tlačenej knihy** (značky `page_N`), textúry a herné ilustrácie (< 150 KB) sa
+  vyraďujú. Fotka z knihy sa NEoreže (`na_webp(..., orez=False)`, celá do 480×480). Kategória
+  `Snack` je pre knihy zakázaná (len kúpené výrobky). **Hotových všetkých 26 kníh (8. 10. 2026)**,
+  1 750 receptov; zdroj = „<kniha> – <anglický názov>“. Hearthstone je PDF — raz vyťažený
+  jednorazovým skriptom (pypdf: text strany + portrétny obrázok z predošlej strany bez textu), raw
+  má pole `text` namiesto `ing/kroky`. Pri importe sa pridávajú potraviny cez kontrolu dopadu:
+  nový kľúč nesmie bez overenia zmeniť párovanie starších receptov (`harmanček` je zamietnutý —
+  „Harmančekový sirup“ by sa napároval na sušený čaj). Olej na vyprážanie: objem knihy (2–3 l)
+  × 0,12 dáva nereálne kcal — píše sa reálna náplň fritézy (~1 l) a pôvodné číslo do poznámky.
 - **Varecha.sk:** `robots.txt` povoľuje `Claude-User` (user-initiated fetch), zakazuje `ClaudeBot`
   (training). Content Policy vyžaduje **atribúciu + aktívny odkaz** → preto `zdroj` aj `zdroj_url`
   v každom recepte. Recepty sa parsujú z `application/ld+json` (schema.org Recipe), množstvá sú
@@ -686,8 +784,411 @@ RecipeTin Eats 5 · iné ~15.
 - **Vláknina 22,9 g/deň bola chyba merania, nie méta.** Ťahal ju jeden recept s kilogramom
   chleba na porciu. Skutočnosť je ~18,5 g ⟳ proti odporúčaným 25–30.
 
+## Audit 8. 10. 2026 — 5 rolí (dizajnér, bežný používateľ, výživa, kuchár, kritik) — v34
+Appku používajú aj iní ľudia: výživa sa meria podľa EFSA/WHO, nie podľa čísel autora.
+- **Diéty platia aj na prílohy:** `prilohaPre` pustí `prf:` token aj recept-prílohu len cez
+  `_prilohaPrejde` (→ `prejdeProfil(komponent(id))`); polievka/šalát majú v `_prilohaDruh` POLE
+  náhrad (`prf:vajcia`, `prf:zelenina`), nátierka ide cez `natierkaPriloha()`. Šalát s ≥ 20 g
+  bielkovín na porciu bielkovinový doplnok nedostane (Niçoise + kuracie).
+- **Vegetarián = zakázané „mäso"** (`jeBezMasa`/`bezMasaNastav`, prepínač v uvítaní aj v
+  Nastaveniach `#p-veg`) — žiadny nový kľúč stavu. Zakázaná surovina, ktorá je názvom alergénu EÚ
+  (orechy, horčica, zeler, sezam, sója…), platí podľa `alergenyReceptu`. Hľadanie „bez lepku" /
+  „bez laktózy" je diétny príznak (`_dotaz` → `p.lepok`/`p.mlieko`), nie slovo.
+- `potraviny.json`: pšeničná múka už nesadá na `pšeno`; `meso:true` majú aj masť, želatína,
+  mäsový vývar/bujón; nové alergény horčica, zeler, siričitany…
+- **Predvolený cieľ bielkovín 20 % E** (`B_PODIEL_DEF`, predtým 30 % ≈ 2,4 g/kg). Hustotný bonus
+  v `skoreJedla` ostal, takže reálne ~27 % E. Kto chce viac, nastaví „Min. bielkovín".
+- **Ryba:** strop ceny 2× vyšší + `GEN_SK.ryba` 0,06 → 0,9–2 rybacie jedlá/týž (bolo 54–67 %
+  týždňov bez ryby). 0,3 dalo 3–4,5/týž — batch naťahuje jedlo na 2–3 dni.
+- `hodnVaha`: recept so `zdroj` = `ZDROJ_NAVRH` („Jedlo — návrh (neoverený)", 207 receptov
+  napísaných strojovo) má polovičnú váhu, kým ho niekto neohodnotí.
+- **Plán varenia** delí jedlá cez `skladovanie(k)` na *navar dopredu* (od najdlhšieho) / *priprav
+  v deň jedenia* (sendviče, šaláty, surová ryba, pečivo) / *len kúpiť* a hovorí o skladovaní.
+- Varenie: `parseCasSek` vie hodiny, „1 hodinu 30 minút", „pol hodiny"; `krokHint` páruje tvar
+  slova (`_krokSlovo`). Výživa: dlaždica **Soľ g /5 g** (WHO) namiesto sodíka /2300 mg.
+- Nákup: voda a dochucovadlo s spotrebou ≤ 60 g a < 10 % balenia idú medzi „základné veci";
+  riadok píše „(do jedál X)" v jednotke balenia; „Nakupujem na:" má viditeľnú menovku.
+- Poistky: varovanie pod 1200 kcal, `navigator.storage.persist()`, pripomienka zálohy raz za
+  30 dní bez synchronizácie (`kucharka_zaloha_t` / `kucharka_pripomienka_t` mimo `S`).
+- Opravené: v `_masoTypVypocet` boli namiesto `\b` znaky backspace (0x08) — „kura" a „ryba"
+  sa ako slovo nikdy nechytili. **Pozor pri úpravách cez Bash heredoc: `\b` sa zmení na 0x08.**
+- Dáta receptov (651 súborov): 22 názvov podľa zdroja, 100 falošných „vegetariánske", 178
+  generických tipov preč, 63 chýbajúcich surovín, 18× „navariť na celý blok" pri surovom/čerstvom.
+  Zoznam zmien: scratchpad relácie `fix-recepty/zmeny.json` (nie v repe).
+- **Vedome NEZMENENÉ (rozhodnutie používateľa):** repo ostáva verejné (licencie fotiek z kníh),
+  herné kuchárky zapnuté, registrácia Supabase ostáva.
+- **Akcent je neutrálny:** `--akcent`/`--akcent-tlac` = `--text` (primárne tlačidlo tmavé, v tmavej
+  téme svetlé; `kontrast_bloky.py` kontroluje `na-bloku` na `text`). `nastavAkcent()` už nič
+  nenastavuje. Farbu bloku nesú len hlavičky blokov, znaky A/B/C, pás dňa a varenie (lokálne).
+- **„✨ Zostaviť jedálniček" generuje rovno** (`generujTlacidlo`); dotazník (`otvorGen`) je
+  v „⋯ Viac → ⚙️ Nastavenie generovania" na Domove aj v Pláne.
+- **Import receptu** vo formulári „+ Nový recept": `parseReceptImport(text,url)` (JSON-LD schema.org
+  vrátane `@graph`/`HowToSection`, inak text s nadpismi Suroviny/Postup alebo heuristika),
+  `parseIngRiadok` (oboje poradie, zlomky, jednotky → g/ml/ks/PL/ČL…). Odkaz skúsi `fetch` (CORS
+  väčšinou nedovolí → hláška). Zdroj a odkaz sa zapíšu do receptu (`_nrZdroj`).
+- **Stravník má `typ`** ("" | `dieta` | `tehotna`) a **`veg`** (bool) — `TYP_STRAV`. Citlivá
+  domácnosť (`domacnostCitliva`) vyradí z `genUniverzum` aj z príloh jedlá `nevhodneCitlivym`
+  (alkohol = oddelenie Alkohol, tatarák/sushi/tiramisu/pečienky/paštéta/plesňové syry/káva); Recepty
+  ich ukazujú ďalej. Vegetarián medzi mäsožravcami: `vegPodiel` (kcal), generátor bezmäsité ×3 vo
+  váhe + `GEN_SK.vegMix` (54 % bezmäsitých hlavných), nákup cez `ingrediencieNaNakup` (mäso ×
+  (1 − podiel) + Tofu), plán a detail píšu `vegNahradaText`.
+- **Porcia má KAŽDÉ JEDLO zvlášť** (`faktorySlotov`, rozsah `FAKTOR_SLOT_MIN/MAX` 0,7–1,5; snack 1).
+  Generátor vyberá jedlá pre `genCiel(ciel)` (1300–2100 kcal) a skutočný cieľ dorovnajú porcie;
+  `rescaleDen` používa tú istú funkciu. `pocetPorciiDna` pri automatike delí **priemerným
+  faktorom dňa** (`priemernyFaktorDna`) — deň spolu = dopyt domácnosti, jedlo úmerne svojmu
+  faktoru. Namerané (3 seedy × 4 týž.): muž 2500 tuk 37 → 28 % E, červené+spracované 1249 → 714 g
+  surového/týž., týždne bez ryby 88 → 25 %; 1200 kcal vláknina ≥ 25 g 37 → 65 % dní; kcal ±10 %
+  100 % dní pri všetkých profiloch. Kryje `test_pravidla.js` D9. Bunka plánu píše „väčšia/menšia
+  porcia", nie percentá.
+
+### Kolo 2 (8. 10. 2026, 14 audítorov + 3 prieskumy konkurencie) — doplnené vo v34
+- **Bunka plánu** = názov + 🎲 + jediné „⋯ viac" (kcal je len text `.kc`); v ponuke `akcieSlotu` navrchu
+  🎲 Vymeniť / ✎ Vybrať zo zoznamu / 🍽 Veľkosť porcie / 🔁 Iná príloha (`inaPriloha`).
+- **Veľkosť porcie ručne** = `S.planM[iso][slot]` (násobok automatiky, celý blok, ↩ Späť), `pf = auto × planM`;
+  `priemernyFaktorDna` počíta z `pfAuto`, takže ručne väčšia porcia nezmenší ostatné jedlá. `rescaleDen` po dňoch.
+- **Kusy sa škálujú porciou** (`skalovanaHodnota` = mn × fPocet × fVelkost); zaokrúhľuje sa až zobrazenie/súčet.
+- `vhodnyPrePlan(r)` = prejdeProfil + dieťa/tehotná + zmiešaná domácnosť + 🧂 `menejSoli` (> 1,5 g soli/porcia,
+  snack > 1 g). Po zmene diéty/stravníka `opravPlanPoZmene` (prílohy aj doplnky), ⚠ v bunke.
+- **Stravník** sa normalizuje v `normalizujStav` (nazov ≤ 40, kcal 1000–5000, typ z `TYP_STRAV`, veg bool) —
+  `CIEL_DEF`, `KCAL_DEN_MIN/MAX`, `TYP_STRAV` sú preto PRED `let S = normalizujStav(…)` (TDZ!).
+- **Dva režimy písma** (`REZIMY=["plan","obchod"]` = Normálne / Veľké písmo); kompakt/kuchyna/„Väčšie písmo" sa migrujú.
+  CSS pre kompakt/kuchyna ostáva (staré stavy). Voľba písma je aj v uvítaní.
+- **Nastavenia sa ukladajú hneď** (delegovaný `change` → `ulozProfil`), tlačidlo „Uložiť" je preč; kalkulačka,
+  váha a okno 16:8 sú v zbalenom `#pokrocile`. **Rozpočet zrušený** (`cenaCiel` = `CENA_CIEL_DEF` pri štarte).
+- **Jeden zoznam „mám doma"**: `S.domaNakup` (Nákup aj „Čo uvarím") + platné zásoby Špajze (`mamDomaTok`);
+  `S.mamDoma` sa pri štarte prilepí k `domaNakup` a vyprázdni.
+- 🏡 `S.profil.domaca` (váha ×3 + `GEN_SK.domaca`) → ~57 % domácich hlavných jedál; `dueSkore` (Grocy 20/10/1 bodov
+  za zásobu ≤ 2/5/7 dní) v `expBoost` aj `skoreJedla` (`GEN_SK.dojed`) → zásoby využité 48 → 71 %.
+- **Import**: dkg, „pol/štvrť/poldruha", čajová/polievková lyžica, obaly (sáčok, plechovka) s „(400 g)", poznámka za
+  čiarkou, `_impNominativ` (2. pád → tvar z `potraviny.json`), v texte navigácia webu preč, „Porcie:", „Čas:", „Postup:".
+- **Pocit**: téma „teplý stôl" (svetlejšia `--zem`, 1 px rámy, tóny hlavičiek blokov), `th-mini` fotky v Pláne a na
+  Domove, `animuj()`/`vibruj()`/`USPECH`, zdieľané `AudioContext` (3 pípnutia), `body.generujem` + `.gen-pas`,
+  „Ako chutilo?" po uvarení, krok „🧺 Priprav si" na začiatku varenia, toast podľa dĺžky textu (so Späť 20 s, Ctrl+Z).
+- **Plán varenia**: súčet času, „📅 Deň vopred", „🧊 … v chladničke najviac 2 dni" (`kratkaTrvanlivost`);
+  `skladovanie` vie burgre/vyprážané/vaječné → v deň jedenia, strukovinové šaláty → dopredu.
+- Otvorené z kola 2: „jem mimo domu" (slot znižuje cieľ), 1 osoba obed = večera, výživa po stravníkoch, týždenný
+  strop červeného mäsa, dieťa podľa veku, varenie celého bloku naraz, „Rozdeľ hrniec".
+
+### Kolo 3 (8. 10. 2026, 13 audítorov, známky 6,5–8) — opravené
+Správy sú v scratchpade relácie (`audit3/VSETKO.md`). Čo sa zmenilo a na čo nezabudnúť:
+- **Jedlo sa v bloku varí raz** — `varenieBloku(dni)` je JEDINÉ miesto, ktoré zbiera jedlá bloku zo VŠETKÝCH dní
+  doma a všetkých slotov a sčíta porcie po slotoch ako nákup (`porcieSlotBlok × pf`). Používajú ho plán varenia,
+  „Variť celý blok", karta varného dňa na Domove aj detail z plánu (`otvor` → `aktPorcie`). Do kola 3 brali prvý
+  deň a prvý slot: jeden hrniec navaril polovicu, víkendový obed pri „mimo domu" chýbal.
+- **Jeden hrniec + 🎲**: `_zrkadliHrniec` drží obed = večeru po 🎲 jedla (len dni, kde boli rovnaké) aj bloku.
+- **„Mimo domu" je na stravníkovi** (`p.mimo` "Obed|Snack"; `S.profil.mimo` = stará voľba pre toho, kto vlastnú
+  nemá). `mimoSloty()` = PRIENIK — slot zmizne z Po–Pi, len keď je preč každý; inak `vahaPritomnych(di,slot)`
+  zmenší porcie slotu (kcal pri dorovnaní, hlavy bez neho) a bunka napíše „🏢 Peter je mimo domu". Vypnutý slot
+  pre všetkých kreslí `.plan-cell.mimo-domu`, nie „vyp.". `podielOsoby(p,di)` = cieľ dňa osoby vo Výžive.
+- **Generátor**: blok s rôznymi cieľmi dní (menza Št–Pi, víkend doma) sa po zostavení dorovná `rescaleDen` po dňoch.
+  Čerstvo zostavený týždeň už nehlási „Vymenil som N jedál" — doplnok snacku ide cez `vhodnyPrePlan`.
+- **Výživa**: cieľ = `kcal osoby × podielOsoby` (jedlo mimo domu sa nepočíta), rozpad dňa v porciách vybranej osoby,
+  `cieloveMakra(kcal, osoba)` (dieťa `TYP_BIEL`), vláknina `TYP_VL` a soľ `TYP_SOL` podľa veku; makrá slovami.
+- **Deti**: `maleDieta()` (do 6 r.) vyradí kúpené snacky s celými orechmi, jerky, proteínové (`nevhodneMalym`),
+  pálivé jedlá majú váhu ×0,2. Filter pre dieťa/tehotnú chytá `tatar(?!sk)`, pho, mirin. `diety()` pozná mäso aj
+  z NESPÁROVANEJ suroviny (`_MASO_NAZOV`). Typ stravníka prepíše kcal len vtedy, keď boli predvolené.
+- **Zákazy** rozumejú „bez lepku", „celiakia", „tree nuts" (`zakazaneTokens` odreže „bez"). Zmena diéty v okne
+  generovania aj v uvítaní volá `opravPlanPoZmene`, ktorá opraví aj ďalšie už vygenerované týždne.
+- **Varenie**: „🧺 Priprav si" je zaškrtávací zoznam (`pripravZoznam`: `kanonKluc` + jednotka, poradie oddelení),
+  krok bloku má meno jedla ako menovku a množstvá len z textu kroku (`cookZdroje[i][2]`). Koniec bloku: toast
+  o bloku, odpis každého jedla, `akoChutilo([ids])` pre všetky neohodnotené. Štart varenia zavrie toast.
+- **Rozdeliť hrniec** (`rozdelHrniec(id,di)`) delí nezaokrúhleným pomerom (deň × slot × kcal osoby), súčet = hrniec;
+  je aj v pláne varenia (⚖️).
+- **↩ Späť je zásobník 5 snímok** (`_undoZ`) a je v „⋯ Viac → ↩ Vrátiť poslednú zmenu"; Ctrl+Z volá akciu
+  PRÁVE SVIETIACEHO toastu (`t._akcia`), nič iné. `toastSkry()`.
+- **Bunka**: „⋯ viac" v riadku kcal (`.pc-viac`, 44 px), príloha a 2. výrobok „+ názov" (`.pc-pril`), miniatúra len
+  s fotkou, štítok porcie až od ±15 %. Menu Plánu má skupiny Týždeň / Varenie / Tlač (`.menu-sk`).
+- **Nákup**: toast po odškrtnutí 4 s, posledné odškrtnutie = `_nakupDokonceny` (🎉, vibrácia, posun na banner).
+- **Import**: kilo/„pol kila", KL, „2 x 400 g" = 800 g, „vrecko", porcie kdekoľvek v riadku, ≥ 1, koláč bez údaja
+  = 8 (`porcieOdhad` → pole zvýraznené), komentáre/prihlásenie preč, 1. pád podstatného mena len na slovo potraviny.
+- **Strop bielkovín** = max(cieľ, min(30 % energie, `B_STROP_G` 115 g)) — bielkoviny sa potrebujú podľa hmotnosti,
+  nie energie. Namerané (3 seedy × 4 týždne): 2000 kcal 27,4 → 22,4 % energie, 2500 kcal 21,7 %, kcal 100 % dní v ±10 %;
+  profil 1450 kcal / 80 g (test_generator A2) bez zmeny. D7 v `test_pravidla` kontroluje faktor JEDLA v 0,7–1,5.
+- Ručná porcia zo zálohy/syncu je zovretá na 0,5–2 (`rucnyMult`). Testy: `test_ux.js` sekcia „Kolo 3".
+- **Ostáva z kola 3** (väčšie): strop času varného dňa, desiata do školy so sendvičmi, tlač nákupu na 2 stĺpce,
+  stopy orechov v potravinách, lenivé načítanie herných kuchárok (súbor 3,6 MB).
+
+### Kolo 4 (9. 10. 2026) — príprava pred auditom 11 rolí (cieľ ≥ 9/10)
+Roly od kola 4: dizajn, používateľ, výživa, kuchár, QA, rodič, prístupnosť, ovládanie, vizuál, pocit, **diabetik 2. typu**
+(študent, alergik a senior sú vyradení — rozhodnutie používateľa).
+- **🩺 Diabetes 2. typu** (`S.profil.diabetes`, Nastavenia → Diéta + uvítanie): `nevhodneDiabetu` vyradí dezerty,
+  sladkosti (`_SLADKE`), jedlo s > 60 % energie zo sacharidov a kúpený snack nad 20 g sacharidov; príloha
+  (`_priloha`) ostáva. `skoreJedla` tlmí sacharidy nad 40 % energie jedla (`GEN_SK.dia`) a pridá váhu vlákniny;
+  `jedloVyziva` nesie `s` aj s prílohou. Bunka ukáže „X g sach.", Výživa dlaždicu Sacharidy. Namerané 2000 kcal:
+  sacharidy 46,5 → 36 % E, jedál nad 75 g sacharidov 75 → 23 z 252, kcal 100 % dní, dezerty 0.
+- **🎨 Farebné témy** (`S.profil.paleta`, `PALETY`, `renderPalety`, `data-paleta` na `<html>`): Teplý stôl
+  (predvolená), Šalvia, More, Levanduľa, Vysoký kontrast — každá svetlá aj tmavá, mení LEN plochy a text, farby
+  blokov A/B/C ostávajú. CSS v `tema-bloky.css` („FAREBNÉ TÉMY"); `kontrast_bloky.py` kontroluje každú paletu.
+  Vzorky v `PALETY` sú jediné hexy v app.js mimo `COOK_BLOKY` (náhľad palety, nie farba rozhrania).
+- **Soľ a spracované mäso v skóre generátora** (`GEN_SK.sol` 0,5 nad 5 g/deň prepočítané na 100 kcal; rybacie jedlo
+  vyňaté; `GEN_SK.maso` aj pre raňajky a snack): 2000 kcal soľ 6,5 → 4,6 g/deň, dni nad 5 g 58 → 33 %,
+  spracované mäso 88 → 14 g/týž., týždne bez ryby 3 → 0 z 12.
+- **Plán na telefóne:** nadpis, Týždeň/Kalendár (→ ⋯ Viac „📆 Mesačný kalendár", späť „← Týždeň") a rozvrh (→ ⋯ Viac)
+  skryté; nad plným týždňom je „✨ Zostaviť" len v ⋯ Viac (`body.plan-plny`) a „⋯ Viac" stojí vpravo pri šípkach
+  týždňa. Prvé jedlo 436 → 179 px. **Jeden hrniec = jedna karta** „Obed aj večera · 🍲 jeden hrniec"
+  (`planBunka(di,slot,menovka)`).
+- **Emoji majú jeden význam:** ☕ raňajky, 🗓️ rozvrh, 👨‍🍳 varenie/plán varenia, 🥕 Čo uvarím, ✎ upraviť.
+- **Nákup:** jednotky sa skloňujú (`jednotkaSklon`, `JED_SKLON`: 1 hrsť · 3 plátky · 6 hrstí · 1,5 strúčika),
+  balenie z kusov „7 balení po 2 ks", riadok je jedna karta aj s ⓘ, tlačidlo „Len od dneška" (`nakupVyberOdDnes`,
+  `nakupOdDnes`) — predvolene ostáva celý týždeň (7 E2E kontrol na tom stojí a ticho skryť várku je horšie).
+- **Domov:** deň pred varným dňom karta „📅 Zajtra večer varíš blok X" (príprava vopred, nákup na blok), od piatku
+  „🗓️ Budúci týždeň ešte nemáš naplánovaný"; podtitul je dnešok a blok, nie dátum buildu.
+- **Kuchár:** `skladajVDen` (burger/tacos/pita s náplňou 45+ min = náplň dopredu, skladá sa v deň jedenia),
+  `_CERSTVE` pozná carbonaru, tempuru, fish & chips; `pripravaVopred` číta „24 h", „8–12 hodín", „šesť hodín",
+  namáčanie/marinádu; `parseCasSek` vie slovné číslovky, „1–1½ hodiny", „hodinu", „2 a 1/2 hod.". Vegetarián: tofu
+  ×1,5, za rybu cícer, veta „pred mäsom odober časť základu" v detaile, pláne varenia aj vo varení bloku.
+- **Pocit a ovládanie:** zatváranie okien „duchom" (`_odchodDuch`: stav sa mení hneď, odchádza len kópia bez id
+  a ovládania), gestá na dotyk (vo varení potiahnutie = krok, hlavička okna nadol = zavrieť), vstup do varenia
+  nábehom, `generujTlacidlo` sa počas zostavovania nespustí druhýkrát, prázdna Špajza a Nákup radia ďalší krok.
+- **Prístupnosť:** `_vratFokus` nájde aj prekreslený spúšťač (podľa `_fokusKluc`), 🎲 a 🎲 bloku cez `drzFokus`,
+  nový stravník dostane fokus do mena, polia receptu majú čísla riadkov, ✕ okien má meno „Zavrieť".
+- **QA:** druhá záložka — `storage` udalosť → táto záložka prestane zapisovať a ponúkne „↻ Načítať"
+  (`_cudziStav`); `sw.js` VERZIA = v34; 40 názvov výrobkov bez zátvorky v zátvorke; 5 falošných „vegetariánske".
+- Tehotná: pri voľbe typu toast o trimestroch a o tom, čo appka nesleduje. Malé dieťa: exotické kuchyne ×0,5.
+
+### Kolo 5 (9. 10. 2026) — opravy po audite kola 4 (známky 7–8,5), priorita VIZUÁL na telefóne
+- **Písmo je voľba** (Nastavenia → Zobrazenie → Písmo, `S.profil.pismo`, `PISMA`, `data-pismo` na `<html>`): Moderné
+  (Archivo + Instrument Sans), **Kuchárka** (nadpisy a názvy jedál Lora, zvyšok bezpätkový), Zaoblené (Nunito).
+  Téma používa TRI tokeny: `--pismo-nadpis` (nadpisy, názvy jedál), `--pismo-text` (text), `--pismo-ui`
+  (tlačidlá, čipy, lišta, čísla, varenie). **Nový font-family píš cez token, nie literálom.** Lora a Nunito sú
+  OFL, `dizajn/fonty/`, vkladá ich `vloz_temu.py` (fonty 106 → 235 KB).
+- **Témy výraznejšie:** svetlé palety majú farebný podklad, tón aj kartu (`--doska` s nádychom) a vlastný tieň;
+  Vysoký kontrast bez tieňa, s rámom a nevyblednutými ikonami lišty. Výber tém ukazuje miniatúru obrazovky
+  vo svetlej/tmavej podľa práve zobrazenej (`PALETY[i][2|3]`, `jeTmava()`).
+- **Karta varného dňa** = tón bloku + prúžok (ako karta bloku), hlavné tlačidlo vo farbe bloku, vedľajšie obrysové.
+  Znak A/B/C sa v nej už NEobracia. Karta sa vyberá podľa toho, koľko dní zostáva do začiatku bloku, aj
+  z BUDÚCEHO týždňa (nedeľa = blok A budúceho týždňa); prázdny blok ponúkne „✨ Zostaviť", nie „0 jedál".
+- **Bunka plánu** ~112 px: kcal, bielkoviny a „⋯ viac" na jednej osi, bez medzier prázdnych riadkov mriežky;
+  štítok porcie len pri RUČNEJ veľkosti (`rucnyMult`); ⚠ povie dôvod (`dovodNevhodne`); po 🎲 zmenená bunka
+  zabliká (`data-bunka`, `.vymenene`), posledných 6 hodov sa nevracia (`_hody`), ručná porcia sa zmaže.
+  🎲 bloku z tlačidla ide cez `regenerujBlokTlacidlo` (odozva + výpočet po snímke); `regenerujBlok` ostáva synchrónny.
+- **Diabetes:** ciele makier 40 % E sacharidy / tuk ≤ 35 % E (`cieloveMakra`), `pridanyCukor` > 10 g a sacharidy
+  > 90 g na porciu von, širší `_SLADKE` (s medom, palacinky, granola…), výrobok nad 60 % E zo sacharidov von
+  (okrem ovocia), dvojica snackov ≤ 25 g, pokuta za tuk nad 35 % E a za sacharidy nad 45 % cieľa slotu,
+  v detaile „🩺 Sacharidy ≈ X g (≈ Y SJ)". Namerané 1800 kcal: sacharidy 40 % E, tuk 34 % E, jedál > 75 g 17/252.
+- **Mimo domu v delení:** `jeDomaVSlote(p,di,slot)` — „Na tanier" a „Rozdeliť hrniec" delia len medzi prítomných.
+- **Výber jedla zo zoznamu** (picker) ide cez `vhodnyPrePlan`, nie len `prejdeProfil` (dieťa, diabetes, soľ).
+- Jedlo nad 5 g soli na porciu generátor neponúkne nikomu; pri 🧂 smie ryba do 2 g.
+- **Nákup:** `nakupPolozky` si pamätá výsledok podľa podpisu vstupov (`_npPodpis`: plán týždňa, porcie, domácnosť,
+  rozvrh, vlastné recepty) — nový vstup, od ktorého nákup závisí, PATRÍ do podpisu. Voda z vodovodu v nákupe nie je.
+- Systémové Späť na prázdny hash = Domov; Plán sa po > 6 h vráti na tento týždeň (`kucharka_view_t`);
+  toast pri prepnutí obrazovky zmizne, so Späť trvá 10 s; vo varení je svetlý.
+- Kuchár: `krokHint` páruje krátke názvy len ako celé slovo, časovač nad 3 h sa neponúka, súčet času bez čakania
+  cez noc, mrazenie od 3. dňa, gramy v „Priprav si" na päťky, ⚖️ s textom a nie pri pečive. Vegetarián: detail,
+  „Priprav si" aj kroky idú cez `ingrediencieNaNakup`; pod 40 g mäsa na porciu sa mäso len vynechá.
+- Import: „šťava z 1 citróna", „špetka soli", „2 ks vajec", „Názov - 400 g", výzvy webu („Páčil sa ti…") preč.
+- **Gestá sledujú prst** (okno nadol, krok vo varení do strán); prah je dráha (120 / 80 px), rýchly švih stačí kratší.
+  Spodný panel má úchyt (`.hero::before`, len mobil).
+- **Generátor tlačí na kratší varný večer:** `GEN_SK.cas` (0,4) pokutuje jedlo nad 60 min (čakanie cez noc sa ráta
+  najviac 2 h). Namerané: bloky nad 3 h 16 → 4 z 36, priemer 176 → 125 min.
+
+### Kolo 6 (9. 10. 2026) — vizuál na telefóne po audite kola 5 (známky 8–9)
+- Veľké písmo: „⋯ Viac" Plánu je len ikona (`.viac-tx`), ▶ týždňa sa zmestí. Riadok kcal v bunke je na jednej
+  základnej línii, nezalamuje sa a „⋯ viac" (`margin-block` záporný) nepridáva výšku.
+- Kuchárka dôsledne: karta varného dňa, názvy jedál na Domove a vo Výžive idú cez `--pismo-nadpis`; príloha/doplnok
+  v bunke 13,5 px písmom textu; polia formulárov `font-family:var(--pismo-text)`; popis receptu bez umelej kurzívy.
+- **Domov:** karta prázdneho bloku a „Zajtra varíš" sú tá istá karta ako varný deň (`dnes-varenie-hero` + blok);
+  povie „budúceho týždňa", akcia je primárna a robí to, čo sľubuje (prázdny blok = `regenerujBlokTlacidlo`, celý
+  prázdny týždeň = bez tlačidla, nesie ho hlavné tlačidlo Domova).
+- **Nastavenia → 🎨 Vzhľad a zobrazenie** (`#nast-vzhlad`) má farby, písmo, svetlú/tmavú aj veľkosť (`#velkost-box`);
+  „⋯ Viac → 🎨 Vzhľad" ho otvorí (`otvorVzhlad`). `renderPalety` pri zmene len prepína `checked` — prekreslenie
+  vyhadzovalo fokus zo skupiny rádií. Písmo sa ukazuje vlastným rezom so vzorkou s diakritikou. Tmavé Šalvia/More/
+  Levanduľa majú výraznejší nádych (aj vzorky v `PALETY`).
+- **Pixel art** (`jePix` = autor fotky „Jedlo — pixel art" v `FOTO_ZDROJE`): trieda `.pix`, v tmavej stlmený,
+  v predvolenom radení Receptov za skutočnými fotkami.
+- **Nákup:** riadok = názov + znaky A/B/C ZA ním, množstvo na vlastnom riadku (`.nak-nazov` / `.nak-mn`, pre
+  čítačku „ — " v `.sr-only`). Výživa: soľ červená až nad limitom, „blízko limitu" slovom. Čas „100 min" = „1 h 40 min".
+- Potvrdenia pomenúvajú akciu (žiadne „OK"); okno akcií jedla má znak bloku; Plán na telefóne otvorí dnešný blok
+  (`prepni` → `scrollIntoView`); Späť vo varení dá toast „↩ Pokračovať" (`_cookSpat`).
+- Import: tvar, ktorý sám sedí na potravinu, sa nemení — 1. pád od 2. odlíši frekvencia tvaru v surovinách receptov
+  (`_impTvarFq`: „klobása" ostane, „citróna" → Citrón). JSON-LD ide cez `_impTxt` (entity, značky, `<p>` = krok).
+- Diabetes: kúpená zelenina sa podľa % energie nevyhadzuje, ovocie do 25 g; „sladké podľa názvu" len s pridaným
+  cukrom ≥ 5 g / pečivo / sladený výrobok; 🩺 v detaile ráta aj prílohu; náhradný doplnok snacku ≤ 25 g spolu.
+- Malé dieťa: `susen\w*( \w+)? mas`, „pikant" je pálivé, `nevhodneMalym` platí aj pre prílohy.
+
+### Kolo 7 (9. 10. 2026) — po audite kola 6 (dizajn 9, používateľ 9, výživa 8,5, kuchár 8,5, QA 8,5, rodič 9,
+diabetik 9, prístupnosť 8,5, ovládanie 8,5, vizuál 9,5, pocit 9)
+- **Nákup:** odškrtnutý riadok OSTANE na mieste (prečiarknutý, `--text2` na `--tint` — nie opacita, tá padla pod AA)
+  a zoznam sa preusporiada až **1,2 s po poslednom ťuku** (`_nakupPrekresli(fokus,val,hot)`); počítadlo a prúžok sa
+  menia hneď, posledná položka = hneď 🎉. Druhý rýchly ťuk predtým trafil susednú položku. E2E čaká 1,5 s.
+- **Plán:** posun na dnešný blok len pri príchode z inej obrazovky a nad naplneným týždňom; ťuk na otvorený Plán = hore.
+  `.pc-riadok` sa smie zalomiť (údaje majú `&nbsp;`, takže sa nelámu „16 g / sach."). Prázdny blok má „✨ Zostaviť",
+  toast hovorí „zostavený"; 🎲 bloku maže ručnú porciu len prehodeným slotom.
+- **Domov:** pri prázdnom TOMTO týždni sú karty budúceho týždňa tiché (obrysové / skryté) — primárnu akciu nesie
+  hlavné tlačidlo; „🥪 V deň jedenia" je oddelené od „🛒 Len kúpiť"; „Zajtra varíš" vymenuje jedlá a má primárny Nákup.
+  Pás týždňa: deň hore, kcal pod ním + „kcal na deň".
+- **Vzhľad:** svetlá/tmavá sú tri karty (`input[name=p-dark-r]`, id `p-dark-*`), nie select. Téma, písmo aj veľkosť
+  sa prelínajú cez `_plynule(fn)` (View Transition s ošetreným preskočením; bez nej / pri zníženom pohybe hneď).
+- **Okná na hodnotu** (`promptModal(msg,def,inputmode,okLabel)`) pomenúvajú akciu: Spustiť, Nastaviť, Uložiť, Rozdeliť.
+- **Varenie:** zámok displeja `_drzDisplej()` aj po „Pokračovať" a po návrate do appky; Ctrl+Z nespúšťa „Pokračovať"
+  (`akcia.nieZ`); skok na jedlo drží fokus; varenie z plánu varenia nechá plán pod sebou.
+- **Skladovanie:** šakšuka/shakshouka, huevos, „v pite", šalát s avokádom/ceviche („ryžový ocot" nie je ryža),
+  postup s vyprážaním = v deň jedenia; vajce navrch = základ dopredu + „🍳 vajce urob čerstvé pri jedení" (`vajceCerstve`).
+  Čakanie (namáčanie, marináda) od 3 h sa do času varného večera neráta („~45 min + vopred").
+- **Vegetarián:** tofu/cícer sa sľubuje len pri ≥ 40 g mäsa na porciu, inak „porciu bez mäsa odober pred pridaním X".
+- **Výživa/diabetes:** `rybaChyba` 0,25 → 0,5 (týždne bez ryby 33 → 11 % pri 2000 kcal, tehotná 33 → 6 %);
+  pokuta za tuk pri 🩺 1,4 od 32 % E, ryba len 0,4; jedlo so ≥ 35 g sacharidov dostane pri 🩺 len `prf:zelenina`
+  (`_prilohaDruh` memo s kľúčom `id|d`) — jedál nad 75 g 78 → 35 z 378 (2000 kcal). Tuk pri 🩺 ostáva ~36 % E.
+- **Malé dieťa:** šunka, saláma, párky, klobása ako snack nie; `zadusenieText` pridá aj „🌶 porciu odober pred korením",
+  je v detaile, v „Priprav si" NAD zoznamom aj v pláne varenia; arašidové maslo a mandľové mlieko ju nespúšťajú.
+- **Import:** `_impTxt` najprv dekóduje entity, potom zahodí značky; 1. pád sa porovnáva len s tvarom = kľúč potraviny
+  („2 citróny" ostane). Kcal receptu-prílohy v detaile = na porciu × porcie.
+- **Prístupnosť:** položka s `.mi` dostane meno z textu (bez emoji), akcia z toastu vráti fokus (`_fokusPoToaste`),
+  stĺpec grafu hlási `aria-pressed` aj v Priemere, „Recept: názov" v pláne varenia, 320 px s Veľkým písmom bez posunu.
+
+### Kolo 8 (9. 10. 2026) — po audite kola 7 (dizajn 9, používateľ 9, výživa 8,5, kuchár 9, QA 8,5, rodič 9,
+diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9, pocit 9)
+- **`prepni` číta `_curView` PRED zmenou hashu** — Chromium pri `location.hash` synchrónne spustí `popstate` →
+  `zobrazView`, takže Plán si myslel, že už bol otvorený, a nešiel na dnešný blok. Kryje E2E 08-mobil (ťuk v lište).
+- **Strata dát (QA):** počas zostavovania `posunTyzden` a 🎲 nič nerobia a generátor po každej prestávke vráti
+  `S.viewOd` na týždeň, v ktorom začal (`_od0`). Uvítanie generuje cez `generujTlacidlo` (pás, prestávky, prelínanie).
+- **Nákup:** tón odškrtnutého riadku na celom `.nak-row`, sekcia „v košíku" bez opacity; ďalší dotyk v zozname počas
+  čakania čakanie predĺži (`_nakHotovo`); klávesnica ostane na ďalšej položke; odznačenie zhasne toast; zoznam má dole
+  miesto pre toast.
+- **Domov:** hlavné „✨ Zostaviť" je primárne len nad prázdnym týždňom (`renderDnesPlan` prepína triedu); budúci týždeň
+  obrysovo, keď je na Domove iná karta; príloha ide s jedlom (šakšuka v deň jedenia → aj jej príloha); pečivo = len kúpiť.
+- **Generátor:** úľava rybe (soľ ×1,5 prahu, tuk 0,4) len pre neprážanú rybu do 2,5 g soli a nie pri malom dieťati;
+  `rybaChyba` 0,75; 🩺 syrový snack −0,4; 🩺 hlavné jedlo nad 55 % E z tuku von; `_SPRAC` „údené" len pri mäse (nie
+  tofu, losos, syr). Vaječné jedlá dostanú pečivo/zeleninu. Namerané (3 seedy × 6 týž.): 🩺 2000 soľ 4,5 g, dni nad
+  5 g 30 %, týždne bez ryby 0 %; 2000 kcal bez ryby 11 %, tehotná 6 %.
+- **Detail:** „S prílohou" je tvoja porcia (× `aktVelkost`) — to isté číslo ako bunka a 🩺; zoznam na výber pri 🩺 píše
+  sacharidy. **Import:** `_impNominativ(n,mnoz)` — pri kusoch ≥ 2 ostane množné číslo, pri gramoch sa 2. pád zmení
+  („300 g klobásy" → Klobása); viacslovný kľúč kontroluje aj prvé slovo („smotany na varenie").
+- **Vegetarián:** jedna veta celými slovami („odober pred pridaním: klobása, slanina"), náhrada raz; vo varení bloku
+  s menom jedla; ingrediencia s odobratou porciou má poznámku „bez porcie pre Jana".
+- **Ovládanie:** mesačný kalendár má záznam v histórii (`_kalHist`) — systémové Späť vráti týždeň; menu na telefóne
+  skroluje; bodky krokov varenia majú medzeru medzi jedlami; časovač len 1–600 min, po dobehnutí „✓ Vypnúť".
+- **Pocit:** „Ako chutilo?" vyplní hviezdy a zavrie po 300 ms; zmena veľkosti písma drží ťuknuté tlačidlo na mieste.
+- **Prístupnosť:** lišta bez emoji v menách (`.ic`), „Koniec varenia", `aria-pressed` grafu aj v Priemere,
+  písmeno bloku v nadpisoch okien `aria-hidden`, dlhé slová v kartách sa lámu.
+- **Vizuál (návrh 7. kola):** farby makier `--makro-b/t/s` (paprika, olej, pšenica), veľkosť písma vybraná rámom,
+  Zaoblené názvy 800, Veľké písmo: menšia fotka v Pláne a Výživa v 2 stĺpcoch.
+
+### Kolo 9 (9. 10. 2026) — po audite kola 8 (dizajn 9, používateľ 9, výživa 8,5, kuchár 9, QA 9, rodič 9,
+diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
+- **Fokus z klávesnice:** globálne pravidlo — po kliku z klávesnice (`detail===0`), ktorého spúšťač zmizol, a po
+  Escape ide fokus z BODY na zmenené miesto alebo prvý prvok obrazovky (`_fokusPoToaste`). Dotyk a myš bez zmeny.
+  Preto E2E 09 začína test skip-linku `a.skip.focus()`, nie `body.focus()`.
+- Meno ovládačov bez emoji: `_ikonyMenu` aj na `.btn`, `summary`, `.panel > h3`; lišta bez `aria-label` (meno z textu);
+  časovač kroku „Pridať časovač na …", šípky kalendára pomenované. Nákup: fokus po odškrtnutí na ďalšiu položku (opravené).
+- **Nákup:** toast po odškrtnutí je BEZ „↩ Späť" („ťukni znova, ak nie") — tlačidlo stálo nad ďalším riadkom a chytalo
+  ťuky. Preusporiadanie po 1,2 s je plynulé (FLIP: riadky dobehnú 220 ms).
+- **Ryba:** `_rybaVhodna(r)` (neprážaná, do 2,5 g soli) dostane bonus `rybaChyba` 1,0 v týždni bez ryby — AJ pre
+  rodinu s malým dieťaťom; `_rybaUlava` (vhodná + nie malé dieťa) uľaví zo soli a tuku. Pri 🩺 je vyprážaná ryba von.
+  Namerané (3 seedy × 6 týž.): týždne bez ryby 11–17 % vo všetkých profiloch, 🩺 2000 soľ 4,0 g (nad 5 g 21 % dní),
+  spracované mäso v rodine s dieťaťom 4,7 g/týž.
+- 🩺: polievka so ≥ 20 g sacharidov bez pečiva, `_nmkVela(r)` (≥ 25 g masla/smotany/kokosového mlieka/slaniny/tvrdého
+  syra na porciu) mierna pokuta. Malé dieťa: údené kuracie/šunka ako snack nie; rada „do 6 rokov", kukurica ju nespúšťa.
+- **Kuchár:** `maCarb` pozná quiche, calzone, galette, koláč, arepy; pečené mäso nedostane radu o „základe"; poutine,
+  kyjevské a chilaquiles sú v deň jedenia; rozdelenie hrnca mäsitého jedla vynechá vegetariána („svoju porciu má zvlášť"),
+  hrniec do 50 kg; časovač „✓ Vypnúť" zmaže čip a pípa každých 10 s (najviac 2 min).
+- **Domov:** hlavné „Zostaviť" obrysové aj vtedy, keď karta nesie primárnu akciu (sobota: Nákup na blok A);
+  prázdny tento týždeň = „Tento týždeň ešte nemáš naplánovaný"; „(na N dni)" počíta dni doma.
+- Zostavovanie: týždeň sa zapamätá hneď pri ťuku (`generujTlacidlo`), 🎲 počas zostavovania povie „Počkaj…";
+  po zostavení (aj z uvítania) Plán ukáže dnešný blok. Detail: dlaždice „kcal/porcia receptu", keď je porcia iná.
+
+### Kolo 10 (9. 10. 2026) — po audite kola 9 (všetci 9–9,5 okrem dizajnu 8,5 pre regresiu)
+- **Regresia kola 9:** `_ikonyMenu` obalí ikonu v `summary` do `span.mi` a `justify-content:space-between` ju odtrhol
+  od textu — `details > summary:has(> .mi){justify-content:flex-start}` + šípka `margin-left:auto`.
+- **Toast:** šírka podľa obsahu (`left:50 %` ho zúžilo na 197 px), max 360 px, v tmavej s rámom. Nákup: toast bez
+  návodu, 1,4 s (zhasne skôr, ako sa zoznam preusporiada po 1,6 s); miesto pod zoznamom len keď toast svieti.
+- **🩺 dôvod slovom:** `dovodDiabetu(r)` („sladké", „veľa tuku", „vyprážané", „spracované mäso", „veľa sacharidov");
+  `nevhodneDiabetu = !!dovodDiabetu`. Detail aj bunka píšu skutočný dôvod. Jerky je spracované mäso; `_nmkVela`
+  pokutuje mierne aj bez 🩺 (WHO < 10 % E platí pre každého).
+- „vs cieľ" → „oproti cieľu"; Veľké písmo: „⋯ viac" v bunke len „⋯" (`.viac-sl`); ★ a ⓘ písmom appky; 320–360 px
+  bez prekrytia ▶; menu Plánu má na telefóne záhlavie s ✕ (`.menu-hlava`); **Vzhľad je prvý panel Nastavení**.
+- Vizuál (navrh9): suroviny v detaile sa vo Veľkom písme zalomia, hrany v grafe makier, „S prílohou" ako tónovaná plocha,
+  tmavé miniatúry tém svetlejšie, vzorka „Aa" pri veľkosti písma, šípka „podrobnosti" v Nákupe.
+- Domov: prázdny týždeň bez dlaždíc s nulami; pečivo je „Len kúpiť" aj v pláne varenia; „Na tanier (bez prílohy)".
+- Fokus: globálne pravidlo len pre skutočný klik (`isTrusted`), spúšťač skrytý `visibility` = zmizol, cieľ mimo
+  obrazovky sa posunie do pohľadu; „Vrátiť" a 🎲 bloku počas zostavovania povedia „Počkaj…".
+- Pocit: „Uvarené…" nezhasne kvôli „Ako chutilo?", hodnotený riadok zmizne plynulo, ✕ časovača zhasne jeho toast,
+  pás ukáže aj blok A (čaká sa na snímku).
+
+### Kolo 11 (9. 10. 2026) — po audite kola 10 (ovládanie, vizuál, pocit 9,5; QA a prístupnosť 8,5; ostatní 9)
+- **Odolnosť:** `kcalPorcia(undefined)=0`, `mealKcal` preskočí neznáme id, zmazaný vlastný recept zmizne aj z plánu;
+  `STAV_TYPY` má `obchod`, `obchodPor`, `rozvrhy`; `poradieOddeleni` cez `hasOwnProperty` („toString" zo zálohy
+  Nákup nezhodí); zmazanie rozvrhu cez `data-id` (id už nie je kód v onclick).
+- **Fokus:** Enter/Space na `role=button` volá `t.click()` s `isTrusted=false` — príznak `_klavesKlik` ho počíta ako
+  klávesnicu (regresia kola 10); ◀ ▶ týždňa držia fokus; menu vráti fokus na „⋯ Viac" a zavrie sa, keď z neho Tab
+  odíde; po zostavení fokus na dnešný blok; po „Ako chutilo?" späť do obrazovky. Ručná položka Nákupu bez „Späť".
+- **Strukoviny:** `_strukovina(r)` (cícer/šošovica/fazuľa, nie fazuľka) a `_tyzStruk` — tá istá strukovina v ďalšom
+  bloku −0,45 za každé predošlé jedlo. Domácnosť s vegetariánom (6 seedov × 3 týž.): cícer 47 → 23 zo 108 hlavných,
+  strukoviny 72 → 50.
+- Dátum týždňa „5.–11. 10." (`rozsahTyzdnaKratko`) — ▶ sa zmestí na 320 px. Šípka otvoreného panela späť vpravo
+  (`[open]` v šablóne prebíjalo margin). Menu vo Veľkom písme celé na obrazovke. Emoji mimo mien aj pri prepínačoch
+  Nastavení, kolekciách a návrhoch. Dlhý odkaz v popise receptu sa zalomí.
+
+### Kolo 12 (9. 10. 2026) — po audite kola 11 (ovládanie, vizuál 9,5; QA 8,5; ostatní 9)
+- **Bezpečnosť:** žiadne id rozvrhu v onclick — predvoľby aj vlastné rozvrhy cez `data-id` + `this.dataset.id`
+  (záloha s `id:"x');…('"` spúšťala kód); pri štarte ostanú len rozvrhy s id `[\w-]{1,40}` a 7 hranicami.
+- **Plán:** slot bez známeho hlavného jedla je voľný („+ pridať"), zmazanie receptu zmaže aj slot, kde ostali len
+  prílohy. 🎲 jedla aj bloku pozná strukoviny ostatných blokov (`_strukZPlanu`). Toast so Späť na Pláne 6 s,
+  okno akcií jedla ho zhasne. Menu na telefóne má stmavenie (`#menu-zavoj`) — ťuk mimo menu ho len zavrie.
+- **Domov v nedeľu** pri prázdnom týždni: hlavné tlačidlo „✨ Naplánovať budúci týždeň" (tento týždeň dnes končí).
+- Dátum týždňa všade `rozsahTyzdnaKratko`. Nákup: pridaná položka dá toast s oddelením, zabliká a ukáže sa.
+
+### Kolo 13 (9. 10. 2026) — po audite kola 12 (vizuál 9,5; výživa, prístupnosť 8,5; ostatní 9)
+- **Stmavenie pod menu (`#menu-zavoj`) zatvára až na `click`** — na `pointerdown` zmizlo a klik prepadol na prvok
+  pod ním (prepol týždeň, odškrtol položku). Menu na telefóne sa zatvorí aj ťahom nadol (len keď je navrchu).
+- **`slotIds` vráti `[]`, keď prvé jedlo slotu nepoznáme** — slot je voľný pre bunku, nákup, varenie aj kcal.
+  `receptById` je index (`_rbIx`, `var` kvôli volaniu počas štartu), neznáme id ide cez `find` ako predtým.
+- **Domov cez víkend:** keď prázdny týždeň končí (začal posledný blok, najskôr sobota), hlavné tlačidlo patrí
+  budúcemu týždňu — zostaví ho len prázdny, plný iba otvorí („📅 Otvoriť plán budúceho týždňa"). Karta prázdneho
+  budúceho týždňa vtedy tlačidlo nemá (`hbBuduci`). Ikona tlačidla ostáva `.mi` (nie `textContent`).
+  Nákup cez víkend ponúkne „📅 Nákup na budúci týždeň →", nedeľná karta varenia „🛒 Nákup na blok A".
+  Pripomienka zálohy je karta na Domove (`#zaloha-karta`), nie toast.
+- **Nákup:** zrušenie odškrtnutia v 1,6 s okne riadok len vráti (`_nakPocty`), ťuk do 350 ms po preusporiadaní
+  sa zahodí (`_nakTicho`). Ručná položka: Enter neroluje, toast „✓ Pridané: X · oddelenie", riadok zabliká.
+- **Plán:** voľný slot = prerušovaný štvorec + „+ Pridať jedlo". Keď je hlavný stravník mimo domu, bunka píše
+  kcal/bielkoviny prvého prítomného („Jana · 650 kcal"). Po „↩ Späť" fokus a záblesk na bunke akcie
+  (`u.bunka`, `_bunkaAkcie`). Toast so Späť pri ovládaní klávesnicou 20 s (`_klavesnica`).
+- **Generátor:** tá istá strukovina v inom slote TOHO ISTÉHO bloku stojí −0,45 (`_blokStruk` z `ctx.denPlan`,
+  raňajky polovicou); 🎲 jedla ráta aj druhý slot vlastného bloku (`_strukZPlanu(di,slot)`).
+  🩺: hustotný bonus bielkovín len do 25 % E (nad tým bez odmeny — pokuta odháňala rybu). Zamietnuté po meraní:
+  pokuty za „≈ odhad" a hlavné jedlo pod 15 g bielkovín (jedlá nad 75 g sacharidov 47 → 60/378), prísnejšia úľava
+  rybe pri 🩺 (týždne bez ryby 6 → 17–33 %) a soľ `min(2000,…)` (uvoľnila by prah mužovi 2500).
+- **Výživa:** `cerveneG` ráta spracovanú hydinu (kuracia šunka, kuracie jerky) — test `_SPRAC` je pred vylúčením
+  hydiny. Vegetarián vo Výžive: `vyzivaPreVeg(r)` = porcia + rozdiel vegetariánskej (`ingrediencieNaNakup(r,1)`)
+  a pôvodnej verzie zo surovín, riadok „🌱 s tofu". 🩺: sporný recept (q < 0,5) ráta v `dovodDiabetu` sacharidy
+  z deklarácie; bunka „≈ X g sach." pri odhade, detail pri spornom nesľubuje SJ. Návrhy pri 🩺 penalizujú tuk
+  nad 40 % E, NMK, červené mäso > 150 g a bielkoviny > 60 g. Malé dieťa: prah soli ×0,8, semienka ako orechy.
+- **Kuchár:** „napučať" už nie je príprava deň vopred (len sušená strukovina a čas). Opečený toast/chlieb,
+  bruschetta, croque, bánh mì a obaľované vyprážané = v deň jedenia. „Priprav si" zlúči kusy a lyžice do g/ml.
+- **Text:** `sadzba()` (pevná medzera za jednopísmenovou predložkou) v kartách, bunke, detaile a krokoch;
+  `casText` píše „1 h 40 min" nedeliteľne. Zostaviť/Zamiešať menuje týždeň v dialógu. Kalendár na telefóne bez
+  pásu týždňa (`body.kal-on`). „📅" v páse týždňa na telefóne bez slova a zalomí sa namiesto orezania.
+- `test_harness.js`: `APP_JS=cesta` načíta inú verziu `app.js` (meranie pred/po paralelne).
+
+### v35 (23. 11. 2026) — doska a alkohol na stravníkovi
+- Stravník má voliteľné `doska` (kcal na víkendový večer, ≤ 3000) a `alkTyz` (rozpočet alkoholu kcal/týž., ≤ 20 000);
+  prázdne = vypnuté. Dni dosky sú spoločné: `S.profil.doskaDni` ("4|5" = Pi, So; "" = žiadny deň).
+- **Generátor ich NEVIDÍ** (výslovná voľba). Doska ide do súčtu dňa v Pláne (`tr.suma`, karta bloku — len deň
+  s jedlom, porcia hlavného stravníka cez `doskaPlan`) a do Výživy (`d.jedlo` = jedlo, `d.kc` = jedlo + doska;
+  „naplánovaný deň" a priemery stoja na `d.jedlo`). Doska je len kcal, makrá nemení.
+- Nápoje: `S.napoje` [{d ISO, os = index stravníka, ml, pct, kcal? (z etikety na 100 ml), pivo?}], zapisujú sa
+  vo Výžive (panel „Týždeň: jedlo, doska a alkohol", osoba z „Pre koho"). `alkKcal`: etiketa, inak odhad
+  ml × % × 0,789 × 7 (+ 57 kcal / 500 ml pri pive) s príznakom „(odhad)". Zmazaný stravník berie svoje záznamy.
+- Týždenný prehľad = jedlo + doska + alkohol oproti súčtu denných cieľov osoby (`cielD`, bez jedál mimo domu).
+  Kryje `test_doska_alkohol.js`.
+
+### v35 — pevná porcia (celý kus)
+- `pevnaPorcia(r)`: `r.pevna_porcia===true`, kúpený výrobok, alebo automatika `jeSendvic` + názov (burger, pita,
+  wrap, sendvič, bageta, panini, hot dog, burrito); `pevna_porcia:false` automatiku vypne. Memo `_memoPevna`
+  (a `_memoMaso/_memoBaza`) je **`var`** — `pf()` beží už počas štartu a `test_porcie.js` volá funkcie z
+  rozbehnutého skriptu (TDZ). Slot sa prepína v „⋯ viac" (`prepniPevny`, `S.pevne[iso][slot]` bool, celý blok,
+  v `SHARED_FIELDS` aj v `_npPodpis`); `pevnySlot(di,slot)` je jediné rozhodnutie.
+- Pevný slot: `pf = pfAuto = 1`, ručná veľkosť porcie sa na ňom neuplatní. `faktorySlotov` ho berie ako snack
+  (fix), aj v generátore. **`porciaOsoby(p,di,slot)`** = koľko základných porcií zje osoba (0 = mimo domu):
+  pevný 1; v dni s pevným slotom (`_maPevne`, len pri „Dorovnať na cieľ") porcia hlavného × pomer kcal × `m`,
+  kde `m = (cieľ osoby − pevné) / škálovateľné` zovreté na `FAKTOR_SLOT_MIN–MAX` (`_denOsoby`; hlavný m = 1);
+  inak ako doteraz pomer kcal. Používa ju `pocetPorciiDna` (nákup = kusy × prítomní), „Na tanier"
+  („1 kus každému"), `rozdelHrniec` aj Výživa po osobách (`_vyzPomer` sa už nenásobí).
+- `pevneNesedi(di)` — osoby mimo ±10 % cieľa; bunka pevného slotu píše „🥖 celý kus každému" a „⚠ meno ±X kcal
+  za deň". Kryje `test_porcie.js` (koniec) a `test_pravidla.js` D11.
+
 ## Stav a otvorené veci (4. 10. 2026)
-Všetkých 10 testovacích sád je zelených (**372 kontrol**), `test_regresie.js` hlási **0 otvorených
+Všetkých 10 testovacích sád je zelených (**377 kontrol**), `test_regresie.js` hlási **0 otvorených
 chýb**, E2E **515/516** (jediné zlyhanie je známa vlastnosť Edge s `navigator.onLine`; xfail „med“
 je opravený), `kontrast_bloky.py` je OK a sonda kontrastu vykreslenej stránky hlási 0 textov pod
 AA vo všetkých 3 stavoch témy. Build padá na všetkých 6 nebezpečných vstupoch.
@@ -749,7 +1250,8 @@ Otvorené je toto:
    doménového pravidla (4 bloky, alebo 2 varianty na slot v bloku), čo je produktové rozhodnutie.
 5. **`recepty/fotky/` má 59 osirelých fotiek** (patria receptom zmazaným pri čistke dát).
    Vyčistiť priečinok aj `ZDROJE.json`.
-6. **Verzia sa hlási na ŠTYROCH miestach a žiadne dve nesedia.** `app.js` má `VERZIA = "v20"`
+6. **Verzia sa hlási na ŠTYROCH miestach a žiadne dve nesedia** (8. 10.: `app.js` zdvihnutý na v34,
+   jeden zdroj pravdy stále chýba). Pôvodne `app.js` mal `VERZIA = "v20"`
    (to vidí používateľ v Nastaveniach), `sw.js` má vlastné `VERZIA = "v19"` (názov cache),
    `CHANGELOG.md` je na v25, dizajn je „Bloky v24". Treba jeden zdroj pravdy
    (napr. placeholder `__VERZIA__` v šablóne aj v `sw.js`).
@@ -764,11 +1266,10 @@ Otvorené je toto:
 11. **`zjednotBloky()`** („Zjednotiť bloky" v UI) skopíruje prvý deň bloku na ostatné **vrátane
     snacku**, čím zruší per-denné snacky. Je to výslovná voľba používateľa a `nejednotneBloky()`
     ju sama neponúka, ale je to nekonzistentné.
-12. **OSEM implementácií „obsahuje túto surovinu"** (premerané 6. 9., dovtedy uvádzaných šesť):
-    `najdiPotravinu`, `skoreReceptu`, `jeVakcii`, `jeWatch`, `obsahujeSurovinu`, `spajzaSedi`,
-    `pridajChybajuceDoNakupu`, `expBoost`/`odpisRecept`. `jeVakcii` a `jeWatch` sú **doslovné
-    kópie** — zlúčiť na `_maToken(r, tokeny)`. Dôsledok: to isté slovo funguje v Nákupe
-    a nefunguje v „Čo mám doma".
+12. **ŠESŤ implementácií „obsahuje túto surovinu"** (premerané 6. 9.; v32 `skoreReceptu`
+    a `pridajChybajuceDoNakupu` prešli na `jeDoma`): `najdiPotravinu`, `jeVakcii`, `jeWatch`,
+    `obsahujeSurovinu`, `spajzaSedi`, `expBoost`/`odpisRecept`. `jeVakcii` a `jeWatch` sú
+    **doslovné kópie** — zlúčiť na `_maToken(r, tokeny)`.
 13. **Import receptu z fotky/textu/odkazu appka nemá** — nie je v nej parser JSON-LD ani OCR.
     Appka má ručný formulár „+ Nový recept" (aj s fotkou z mobilu cez `nrFotoZmena`, canvas
     320×180 WebP, nič sa neposiela von). Import robí Claude mimo appky — píš to tak všade.
@@ -780,7 +1281,7 @@ Otvorené je toto:
     (`content-visibility:hidden`), ale `getBoundingClientRect()` naň vracia nenulový obdĺžnik
     mimo rodiča. Nie je to chyba pre používateľa — je to pasca pre merací skript.
     Sondy na poradie fokusu preto píš cez **skutočný Tab**, nie cez `querySelectorAll` + rect.
-19. **Diéty v PRÍLOHÁCH netesnia (P0 z auditu 30. 9.)** — pri „Bez lepku“ 33 z 336 slotov dostalo
+19. ~~**Diéty v PRÍLOHÁCH netesnia**~~ — vyriešené 8. 10. (`_prilohaPrejde` aj pre `prf:`). Pôvodne: pri „Bez lepku“ 33 z 336 slotov dostalo
     lepkovú prílohu (bageta k nátierke, `prf:cestoviny`), pri zakázaných „cestoviny, zemiaky“ 20.
     `prilohaPre`/`PRILOHY`/recept-prílohy nevolajú `prejdeProfil`. Čaká na dokončenie funkcie
     „recepty ako prílohy podľa kuchyne“ (`PRILOHY_RECEPTY`). Doplnky snacku už diétu rešpektujú.

@@ -51,7 +51,7 @@ module.exports = {
     // .click(), nie .check() — checkNakup() prekreslí celý zoznam, takže pôvodný uzol zmizne
     // a overenie stavu v .check() by čakalo na odpojený element.
     await prvy.click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(2000); // kolo 7–10: zoznam sa preusporiada až 1,6 s po poslednom ťuku (riadok neodskočí spod prsta)
     const poZaskrtnuti = await page.evaluate(() => ({
       hotove: document.querySelectorAll("#nakup-list .done-sekcia label").length,
       kluce: Object.keys(S.nakupCheck).length,
@@ -261,7 +261,8 @@ module.exports = {
     const poPoslednej = await stavNakupu();
     await t.ok(poPoslednej.oslava && poPoslednej.now === poPoslednej.max,
       "posledné odškrtnutie: prúžok na 100 % a 🎉 naraz", JSON.stringify(poPoslednej));
-    await t.ok(poPoslednej.spat && /v košíku/.test(poPoslednej.toast), "odškrtnutie ponúkne „↩ Späť“ (položka pod prstom odišla)", JSON.stringify(poPoslednej));
+    // kolo 9 (ovládanie): toast po odškrtnutí je BEZ tlačidla — „↩ Späť" stálo nad ďalším riadkom a chytalo ťuky; späť = ťuk znova
+    await t.ok(!poPoslednej.spat && /v košíku/.test(poPoslednej.toast), "odškrtnutie povie „v košíku“ bez tlačidla nad zoznamom", JSON.stringify(poPoslednej));
     await t.ok(poPoslednej.fokus !== "BODY", `fokus po odškrtnutí nespadne na <body> (${poPoslednej.fokus})`, JSON.stringify(poPoslednej));
     const spPred = await page.evaluate(() => S.spajza.length);
     await page.click("#nakup-list .nak-hotovo .btn.primary");
