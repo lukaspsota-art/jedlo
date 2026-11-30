@@ -1252,6 +1252,10 @@ diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
   pod starým profilom (`_sProfilom`) sedelo a teraz nesedí. Vypnutý zdroj sa pri tom neposudzuje (`vhodnyPrePlan(r,true)`,
   `prejdeProfil(r,bezZdroja)`) — jedlo z neho v pláne ostane a bunka ho len označí „📚 z vypnutého zdroja". Nový volajúci
   musí `predP` poslať, inak sa vymení všetko nevhodné (správanie šablóny a kópie týždňa).
+- **Nereálna porcia prílohy**: `malePorcie(di,slot)` = kto dostane prílohu (prf:/recept-príloha aj vnútri receptu — knedľa
+  z múky v recepte s „knedľ" v názve × 2, suchá ryža/cestoviny × 2,5) pod `PORCIA_MIN_G` (80 g, je v `EXPORT_TAIL`).
+  Ráta sa len zložka so základnou porciou ≥ 80 g. Bunka plánu a „Rozdeliť hrniec" to priznajú (⚠ „Osoba 2: knedľa len
+  68 g"), nič sa nemení. Namerané: 2 zo 168 buniek pri 1800/1400 kcal.
 
 ## Stav a otvorené veci (4. 10. 2026)
 Všetkých 10 testovacích sád je zelených (**377 kontrol**), `test_regresie.js` hlási **0 otvorených

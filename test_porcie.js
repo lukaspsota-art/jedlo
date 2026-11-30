@@ -195,3 +195,39 @@ console.log("OK — porcie z plánu:", porcie, "× " + Math.round(0.85 * 100) + 
   });
   console.log("OK — kusy sa nedelia: " + n + " kontrol.");
 }
+
+// ── NEREÁLNA PORCIA (1. 12. 2026): príloha pod PORCIA_MIN_G (80 g) na osobu sa prizná v bunke aj v „Rozdeliť hrniec“ ─
+{
+  const { load } = require("./test_harness");
+  const a = load({ stav: { viewOd: "2026-11-30", blokMode: true, hranice: [true, false, true, false, false, true, false],
+    genCfg: { zachovat: false, cielMode: true, filtre: [] },
+    profil: { osoby: 2, kcal: 1800, stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1400 }] } } });
+  [2, 3, 4].forEach(di => { a.S.plan[a.datumPre(di)] = { "Raňajky": ["ranajkovy-toast-s-vajcom-a-avokadom"], "Obed": ["segedin-a-knedla-z-rozkami"],
+    "Večera": ["segedinsky-gulas", "prf:zemiaky"], "Snack": ["kup-syrove-nite"] }; });
+  a.rescaleDen([2, 3, 4]);
+  let n = 0; const t = (popis, fn) => { fn(); console.log("  ✓ " + popis); n++; };
+  t("konštanta PORCIA_MIN_G = 80 g; knedľa v segedíne je príloha, zemiak v paprikáši (28 g/porcia) nie", () => {
+    assert.strictEqual(a.PORCIA_MIN_G, 80);
+    assert.ok(a._prilZlozky(a.receptById("segedin-a-knedla-z-rozkami")).some(z => z.nazov === "knedľa" && z.g >= 80));
+    assert.ok(a._prilZlozky(a.receptById("kuraci-paprikas")).every(z => z.g < a.PORCIA_MIN_G), "zemiak v paprikáši sa ráta ako príloha");
+    assert.strictEqual(a.malePorcie(2, "Večera").length, 0, "zemiaky 250 g: " + a.malePorcieText(a.malePorcie(2, "Večera")));
+  });
+  const mp = a.malePorcie(2, "Obed");
+  t("Osoba 2 (1400 kcal) dostane knedľu pod 80 g — bunka plánu to prizná (⚠ Osoba 2: knedľa len X g)", () => {
+    const kn = a._prilZlozky(a.receptById("segedin-a-knedla-z-rozkami"))[0].g;
+    a.stravniciList().forEach(p => assert.strictEqual(mp.some(o => o.p === p), kn * a.porciaOsoby(p, 2, "Obed") < 80, p.nazov + ": " + Math.round(kn * a.porciaOsoby(p, 2, "Obed")) + " g"));
+    assert.ok(mp.length === 1 && mp[0].p.nazov === "Osoba 2" && mp[0].g < 80, JSON.stringify(mp.map(o => [o.p.nazov, o.nazov, o.g])));
+    assert.ok(/⚠ Osoba 2: knedľa len \d+ g/.test(a.planBunka(2, "Obed")), a.planBunka(2, "Obed").slice(0, 300));
+  });
+  t("nič sa nemení automaticky — plán aj porcie ostanú", () => {
+    assert.strictEqual(a.slotIds(2, "Obed")[0], "segedin-a-knedla-z-rozkami");
+  });
+  a.promptModal = () => Promise.resolve("2400");
+  a.rozdelHrniec("segedin-a-knedla-z-rozkami", 2).then(() => {
+    t("„Rozdeliť hrniec“ to prizná ešte pred nákupom", () => {
+      const h = a.document.getElementById("pick-modal").innerHTML;
+      assert.ok(/⚠ Osoba 2: knedľa len \d+ g — porcia prílohy je malá/.test(h), h.slice(0, 600));
+    });
+    console.log("OK — nereálna porcia: " + n + " kontrol.");
+  }).catch(e => { console.error(e.stack || e); process.exit(1); });
+}

@@ -783,7 +783,7 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
     ok("vypnutie 🩺: ručne vybraté jedlá z vypnutého zdroja (Varecha) ostanú — segedín aj oba paprikáše", () =>
       assert.deepStrictEqual([2, 3, 4].map(obed), ["segedin-a-knedla-z-rozkami", "zemiakovy-paprikas-inovovany", "kuraci-paprikas"]));
     ok("bunka jedlo z vypnutého zdroja len označí (📚), bez ⚠ a výzvy na výmenu", () => {
-      const h = a.planBunka(2, "Obed"); assert.ok(/📚 z vypnutého zdroja \(Varecha\.sk\)/.test(h) && !/⚠/.test(h), h.slice(0, 300)); });
+      const h = a.planBunka(2, "Obed"); assert.ok(/📚 z vypnutého zdroja \(Varecha\.sk\)/.test(h) && !/⚠[^<]*vymeň/.test(h), h.slice(0, 300)); });
     a.S.profil.diabetes = true; a.opravPlanPoZmene("diétou", { diabetes: false });
     ok("zapnutie 🩺: segedín s knedľou a zemiakový paprikáš (pri 🩺 v poriadku) ostanú", () =>
       assert.deepStrictEqual([2, 3].map(obed), ["segedin-a-knedla-z-rozkami", "zemiakovy-paprikas-inovovany"]));

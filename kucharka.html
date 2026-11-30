@@ -3513,7 +3513,9 @@ async function rozdelHrniec(id,di){ const c=_poslednyCtx||{}; if(di==null) di=c.
       return (sloty.length>1?escHtml(sl.toLowerCase())+" ":"")+Math.round(g.reduce((a,b)=>a+b,0)/g.length/5)*5+"&nbsp;g"+dni; }).filter(Boolean);
     return '<div class="sp-row"><span><b>'+escHtml(p.nazov||"?")+'</b></span><span>'+(casti.length?casti.join(" · "):'<span class="info">'+(masite&&p.veg?"🌱 svoju porciu bez mäsa má zvlášť":"mimo domu")+'</span>')+'</span></div>'; }).join("");
   document.getElementById("pick-modal").innerHTML='<div class="hero"><button class="close" onclick="zavriPick()">✕</button><h2>⚖️ Rozdelenie hrnca</h2><div class="subx">'+escHtml(r.nazov)+' · '+fmt(W)+' g · '+escHtml(sloty.join(" a ").toLowerCase())+' na '+sklon(ndni,"deň","dni","dní")+'</div></div><div class="content2">'
-    +'<p class="info">Do krabičky na jedno jedlo:</p>'+riadky+'<p class="info" style="margin-top:8px">Spolu '+sklon(krab,"krabička","krabičky","krabičiek")+' — každému na každé jedlo, keď je doma.</p><div class="btn-row"><button class="btn primary" onclick="zavriPick()">Hotovo</button></div></div>';
+    +'<p class="info">Do krabičky na jedno jedlo:</p>'+riadky+(()=>{ // 1. 12.: príloha pod PORCIA_MIN_G sa prizná aj tu
+      const m=new Map(); jedla.forEach(x=>malePorcie(x.d,x.sl).forEach(o=>{ const k=(o.p.nazov||"?")+"|"+o.nazov; if(!m.has(k)||o.g<m.get(k).g) m.set(k,o); }));
+      return m.size?'<p class="info" role="note" style="color:var(--signal)">⚠ '+escHtml(malePorcieText([...m.values()]))+' — porcia prílohy je malá.</p>':""; })()+'<p class="info" style="margin-top:8px">Spolu '+sklon(krab,"krabička","krabičky","krabičiek")+' — každému na každé jedlo, keď je doma.</p><div class="btn-row"><button class="btn primary" onclick="zavriPick()">Hotovo</button></div></div>';
   document.getElementById("pick-overlay").classList.add("open"); _fokusDoModalu("pick-modal"); }
 // Hlásenie ide do okna (riadok jedla), nie do toastu — toast zakrýval hviezdy 2–5 aj s fokusom (kolo 3, prístupnosť).
 function chutiloVolba(id,i){ hodnot(id,i); const row=document.querySelector('#pick-modal .chutilo-riadok[data-id="'+id+'"]');
@@ -4669,6 +4671,28 @@ function kusyKcalDelta(p,di,slot,x){ const r=komponent(slotIds(di,slot)[0]); if(
     return a+(kusyOsobe(r,i,x)-i.mnozstvo/(r.porcie||1)*x)*gramy({mnozstvo:1,jednotka:i.jednotka},po)*(po.kcal||0)/100; },0); }
 function pevneNesedi(di){ if(!_maPevne(di)) return [];
   return stravniciList().map(p=>{ const d=_denOsoby(p,di), x=Math.round(d.kcal-d.T); return {p,x,T:d.T}; }).filter(o=>o.T>0&&Math.abs(o.x)>0.1*o.T); }
+// NEREÁLNA PORCIA (1. 12. 2026): príloha (v slote alebo vnútri receptu — knedľa v segedíne) pod PORCIA_MIN_G na osobu
+// sa v bunke a v „Rozdeliť hrniec" PRIZNÁ ešte pred nákupom. Nič sa nemení automaticky. Ráta sa len zložka, ktorej
+// základná porcia je plnohodnotná (≥ PORCIA_MIN_G) — zemiak v paprikáši (28 g na porciu) príloha nie je.
+// ponytail: hrubý odhad hmotnosti po uvarení (suchá ryža/cestoviny × 2,5, múka v knedli × 2); presnejšie by chcelo výťažnosť v potraviny.json
+const PORCIA_MIN_G=80;
+const _PRIL_SUCHE=/^(ryza|cestoviny|spagety|penne|rezance|kuskus|bulgur|quinoa|pohanka|polenta)$/, _PRIL_HOTOVE=/^(knedl\w*|zemiak|zemiaky|hranolky|gnocchi|halusky|noky)$/;
+function _prilZlozky(r){ if(!r||jeVyrobok(r)||r._left) return [];
+  const knedla=/knedl/.test(bezDia(String(r.nazov||"")).toLowerCase()), out=[];
+  (r.ingrediencie||[]).forEach(i=>{ if(!(i.mnozstvo>0)) return; const p=najdiPotravinu(i.nazov); if(!p) return;
+    const k=bezDia(String(p.kluc)).toLowerCase(); let nazov=null, x=1;
+    if(_PRIL_SUCHE.test(k)){ nazov=r._priloha?String(r.nazov).replace(/\s*\(.*\)$/,"").toLowerCase():i.nazov.toLowerCase(); x=2.5; }
+    else if(_PRIL_HOTOVE.test(k)) nazov=/^knedl/.test(k)?"knedľa":r._priloha?String(r.nazov).replace(/\s*\(.*\)$/,"").toLowerCase():i.nazov.toLowerCase();
+    else if(knedla&&k==="muka"){ nazov="knedľa"; x=2; }
+    if(!nazov) return; const g=(gramy(i,p)||0)*x/(r.porcie||1); if(!(g>0)) return;
+    const o=out.find(z=>z.nazov===nazov); if(o) o.g+=g; else out.push({nazov,g}); });
+  return out; }
+// [{p, nazov, g}] — kto v slote dostane prílohu pod PORCIA_MIN_G (g = jeho porcia)
+function malePorcie(di,slot){ const out=[];
+  slotIds(di,slot).forEach(cid=>{ _prilZlozky(komponent(cid)).forEach(z=>{ if(z.g<PORCIA_MIN_G) return;
+    stravniciList().forEach(p=>{ const x=porciaOsoby(p,di,slot); if(x>0&&z.g*x<PORCIA_MIN_G) out.push({p,nazov:z.nazov,g:Math.round(z.g*x)}); }); }); });
+  return out; }
+function malePorcieText(l){ return l.map(o=>(o.p.nazov||"?")+": "+o.nazov+" len "+o.g+" g").join(", "); }
 function prepniPevny(di,slot){ zapamatajTyzden(); const na=!pevnySlot(di,slot), dni=S.blokMode?denyBloku(di):[di];
   dni.forEach(d=>{ if(!slotIds(d,slot).length) return; const iso=datumPre(d); S.pevne[iso]=S.pevne[iso]||{}; S.pevne[iso][slot]=na; });
   rescaleDen(dni); save(); renderPlan(); toastSpat(na?"🥖 Celý kus — každý zje 1 porciu, zvyšok dňa dorovnajú ostatné jedlá.":"⚖️ Škáluje sa — porcia podľa kalórií každého stravníka."); }
@@ -5128,7 +5152,8 @@ function planBunka(di,slot,menovka){
     const pn=pevnySlot(di,slot)?pevneNesedi(di):[];
     const pevTxt=pevnySlot(di,slot)&&stl.length>1?`<span class="pc-veg">🥖 celý kus každému${pn.length?`</span><span class="pc-veg" role="note" style="color:var(--signal)">⚠ ${pn.map(o=>escHtml(o.p.nazov||"?")+" "+(o.x>0?"+":"−")+Math.abs(o.x)+"&nbsp;kcal").join(", ")} za deň`:""}</span>`:"";
     const mimoTxt=mm.length?`<span class="pc-veg">🏢 ${escHtml(mm.join(", "))} ${mm.length>1?"sú":"je"} mimo domu — porcie sú menšie</span>`:"";
-    return `<div class="plan-cell${mini?" s-fotkou":""}" data-bunka="${di}-${slot}" draggable="true" ondragstart="dragStart(event,${di},'${slot}')" title="Potiahni pre presun">${mini}${slotLbl}${riadky}${nesedi}${vn?`<span class="pc-veg">${escHtml(vn)}</span>`:""}${pevTxt}${mimoTxt}<span class="pc-riadok"><span class="kc">${pre}${Math.round(kc*fo)}&nbsp;kcal${fmtPct(rucnyMult(di,slot))}</span><span class="pc-data">${Math.round(bl*fo)}&nbsp;g&nbsp;bielk.${S.profil.diabetes?" · "+(odh?"≈&nbsp;":"")+Math.round(sa*fo)+"&nbsp;g&nbsp;sach.":""}${porc}</span><button class="rm pc-btn pc-viac" data-fokus="pc-${di}-${slot}-viac" onclick="akcieSlotu(${di},'${slot}')" aria-label="⋯ viac — vymeniť, vybrať, veľkosť porcie, príloha — ${kde}">⋯<span class="viac-sl"> viac</span></button></span></div>`;
+    const mp=malePorcie(di,slot), malTxt=mp.length?`<span class="pc-veg" role="note" style="color:var(--signal)">⚠ ${escHtml(malePorcieText(mp))}</span>`:""; // 1. 12.: nereálna porcia prílohy
+    return `<div class="plan-cell${mini?" s-fotkou":""}" data-bunka="${di}-${slot}" draggable="true" ondragstart="dragStart(event,${di},'${slot}')" title="Potiahni pre presun">${mini}${slotLbl}${riadky}${nesedi}${vn?`<span class="pc-veg">${escHtml(vn)}</span>`:""}${pevTxt}${mimoTxt}${malTxt}<span class="pc-riadok"><span class="kc">${pre}${Math.round(kc*fo)}&nbsp;kcal${fmtPct(rucnyMult(di,slot))}</span><span class="pc-data">${Math.round(bl*fo)}&nbsp;g&nbsp;bielk.${S.profil.diabetes?" · "+(odh?"≈&nbsp;":"")+Math.round(sa*fo)+"&nbsp;g&nbsp;sach.":""}${porc}</span><button class="rm pc-btn pc-viac" data-fokus="pc-${di}-${slot}-viac" onclick="akcieSlotu(${di},'${slot}')" aria-label="⋯ viac — vymeniť, vybrať, veľkosť porcie, príloha — ${kde}">⋯<span class="viac-sl"> viac</span></button></span></div>`;
   }
   return `<button class="plan-cell prazdne pc-btn pc-empty" aria-label="Pridať jedlo — ${DNI[di]}, ${slot}" onclick="vyberDoPlanu(${di},'${slot}')">${slotLbl}<span class="pc-pridaj">+ Pridať jedlo</span></button>`;
 }
