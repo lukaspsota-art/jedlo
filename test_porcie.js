@@ -130,3 +130,68 @@ console.log("OK — porcie z plánu:", porcie, "× " + Math.round(0.85 * 100) + 
   });
   console.log("OK — pevná porcia: " + n + " kontrol.");
 }
+
+// ── KUSY SA NEDELIA (1. 12. 2026): vajce, plátok chleba, tortilla, ½ avokáda — celé kusy po osobách ─────────
+// kusy osoby = round(kusy na porciu × porcia osoby), najmenej jeden krok; zvyšok jedla sa škáluje ďalej
+// a kcal zo zaokrúhlenia dorovnajú ostatné jedlá dňa tej osoby.
+{
+  const { load } = require("./test_harness");
+  const PO = "2026-11-30";
+  const r = (id, nazov, kcal, extra) => Object.assign({ id, nazov, kategoria: "Hlavné jedlo", kuchyna: "", porcie: 1,
+    kcal_na_porciu: kcal, ingrediencie: [{ nazov: "Ryža", mnozstvo: 100, jednotka: "g" }], postup: [], tagy: [] }, extra || {});
+  const toast = r("t-vajcia-toast", "Vajcia s toastom a avokádom", 480, { kategoria: "Raňajky", porcie: 2, pevna_porcia: false,
+    ingrediencie: [{ nazov: "Celozrnný toastový chlieb", mnozstvo: 4, jednotka: "plátok", kusy_na_tanier: 1 },
+      { nazov: "Vajcia", mnozstvo: 3, jednotka: "ks", kusy_na_tanier: 1 },
+      { nazov: "Avokádo", mnozstvo: 1, jednotka: "ks", kusy_na_tanier: 0.5 },
+      { nazov: "Paradajky", mnozstvo: 200, jednotka: "g" }],
+    postup: ["Uvar vajcia natvrdo.", "Na toast polož vajcia a avokádo."] });
+  const novy = (hranice, dni) => {
+    const a = load({ stav: { viewOd: PO, blokMode: true, hranice, genCfg: { zachovat: false, cielMode: true, filtre: [] },
+      profil: { osoby: 2, kcal: 1800, stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1400 }] } } });
+    a.RECEPTY.push(toast, r("t-obed", "Kuracie s ryžou", 650), r("t-vecera", "Šošovicový prívarok", 500),
+      r("t-snack", "Skyr", 120, { kategoria: "Snack", typ: "vyrobok" }));
+    dni.forEach(di => { a.S.plan[a.datumPre(di)] = { "Raňajky": ["t-vajcia-toast"], "Obed": ["t-obed"], "Večera": ["t-vecera"], "Snack": ["t-snack"] }; });
+    a.rescaleDen(dni); return a; };
+  let n = 0; const t = (popis, fn) => { fn(); console.log("  ✓ " + popis); n++; };
+  const a = novy([true, false, true, false, false, true, false], [2, 3, 4]), [ja, o2] = a.stravniciList();
+  const ing = nm => toast.ingrediencie.find(i => i.nazov === nm);
+  const kOs = (p, nm) => a.kusyOsobe(toast, ing(nm), a.porciaOsoby(p, 2, "Raňajky"));
+
+  t("každá osoba dostane celé vajcia a plátky, avokádo po ½ (nie 1,29 vajca)", () => {
+    [ja, o2].forEach(p => {
+      assert.ok(Number.isInteger(kOs(p, "Vajcia")) && kOs(p, "Vajcia") >= 1, p.nazov + " vajcia " + kOs(p, "Vajcia"));
+      assert.ok(Number.isInteger(kOs(p, "Celozrnný toastový chlieb")), p.nazov + " toast " + kOs(p, "Celozrnný toastový chlieb"));
+      assert.ok(Number.isInteger(kOs(p, "Avokádo") * 2) && kOs(p, "Avokádo") >= 0.5, p.nazov + " avokádo " + kOs(p, "Avokádo"));
+    });
+  });
+  t("nákup = súčet celých kusov po osobách za blok (3 dni)", () => {
+    const G = Object.values(a.nakupPolozky().grp).find(g => /^vajc/i.test(g.key) || /vajc/i.test(g.nazov));
+    const ocak = 3 * (kOs(ja, "Vajcia") + kOs(o2, "Vajcia"));
+    assert.strictEqual(Math.round(Object.values(G.pocty).reduce((x, y) => x + y, 0) * 1e6) / 1e6, ocak);
+  });
+  t("deň každej osoby ostane v ±10 % cieľa aj so zaokrúhlenými kusmi", () => {
+    [ja, o2].forEach(p => { const k = a.slotyDna(2).reduce((x, s) => x + a.mealKcal(a.slotIds(2, s)) * a.porciaOsoby(p, 2, s) + a.kusyKcalDelta(p, 2, s), 0);
+      assert.ok(Math.abs(k / p.kcal - 1) <= 0.1, p.nazov + ": " + Math.round(k) + " / " + p.kcal); });
+  });
+  t("detail z plánu: kusy celými číslami za blok a „na tanier“ po osobách", () => {
+    a.otvor("t-vajcia-toast", { di: 2, slot: "Raňajky" });
+    const h = a.document.getElementById("ing-body").innerHTML;
+    const spolu = 3 * (kOs(ja, "Vajcia") + kOs(o2, "Vajcia"));
+    assert.ok(h.includes(">" + spolu + " ks<"), h.slice(0, 400));
+    assert.ok(new RegExp("na tanier: Ja " + kOs(ja, "Vajcia") + " · Osoba 2 " + kOs(o2, "Vajcia")).test(h), h);
+  });
+  t("„Priprav si“ a varenie bloku: celé kusy, nie zlomky", () => {
+    const z = a.pripravZoznam([[toast, 1, 1, 0, { di: 2, cid: "t-vajcia-toast" }]]);
+    const v = z.find(x => /^Vajcia/.test(x)); assert.ok(/— \d+ ks \(na tanier: Ja \d+ · Osoba 2 \d+\)/.test(v), v);
+    const k = a.krokHint("Uvar vajcia natvrdo.", 1, 1, toast, { di: 2, cid: "t-vajcia-toast" }); assert.ok(/Vajcia \d+ ks/.test(k), k);
+  });
+  t("pevný sendvič s 2 plátkami: 2 osoby × 3 dni = 12 plátkov", () => {
+    const b = novy([true, false, true, false, false, true, false], [2, 3, 4]);
+    const s = r("t-sendvic", "Sendvič so syrom", 380, { kategoria: "Raňajky", porcie: 1,
+      ingrediencie: [{ nazov: "Celozrnný toastový chlieb", mnozstvo: 2, jednotka: "plátok", kusy_na_tanier: 1 }] });
+    b.RECEPTY.push(s); [2, 3, 4].forEach(di => { b.S.plan[b.datumPre(di)]["Raňajky"] = ["t-sendvic"]; }); b.rescaleDen([2, 3, 4]);
+    assert.ok(b.pevnySlot(2, "Raňajky"));
+    assert.strictEqual(b.kusyBloku(s, s.ingrediencie[0], 2, "t-sendvic", "Raňajky"), 12);
+  });
+  console.log("OK — kusy sa nedelia: " + n + " kontrol.");
+}

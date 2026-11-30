@@ -64,13 +64,15 @@
    "nazov": "Ražný chlieb",
    "mnozstvo": 4,
    "jednotka": "plátok",
-   "poznamka": "na podávanie"
+   "poznamka": "na podávanie",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Vajcia",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": "uvarené natvrdo, nakrájané na kolieska"
+   "poznamka": "uvarené natvrdo, nakrájané na kolieska",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Nakladané uhorky",

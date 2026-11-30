@@ -106,7 +106,8 @@
    "nazov": "Žemľa",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": "bolillo, rozpolené"
+   "poznamka": "bolillo, rozpolené",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Fazuľa",
@@ -124,13 +125,15 @@
    "nazov": "Avokádo",
    "mnozstvo": 2,
    "jednotka": "ks",
-   "poznamka": "na plátky"
+   "poznamka": "na plátky",
+   "kusy_na_tanier": 0.5
   },
   {
    "nazov": "Vajcia",
    "mnozstvo": 8,
    "jednotka": "ks",
-   "poznamka": "pripravené podľa chuti"
+   "poznamka": "pripravené podľa chuti",
+   "kusy_na_tanier": 1
   }
  ],
  "postup": [

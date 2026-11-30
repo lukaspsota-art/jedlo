@@ -102,13 +102,15 @@
    "nazov": "Kukuričná tortilla",
    "mnozstvo": 12,
    "jednotka": "ks",
-   "poznamka": "teplé"
+   "poznamka": "teplé",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Avokádo",
    "mnozstvo": 2,
    "jednotka": "ks",
-   "poznamka": "na kocky"
+   "poznamka": "na kocky",
+   "kusy_na_tanier": 0.5
   },
   {
    "nazov": "Chilli omáčka",

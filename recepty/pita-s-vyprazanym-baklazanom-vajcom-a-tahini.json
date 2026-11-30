@@ -104,7 +104,8 @@
    "nazov": "Vajcia",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": "natvrdo uvarené, na plátky"
+   "poznamka": "natvrdo uvarené, na plátky",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Červené zelie",
@@ -121,7 +122,8 @@
   {
    "nazov": "Pita",
    "mnozstvo": 4,
-   "jednotka": "ks"
+   "jednotka": "ks",
+   "kusy_na_tanier": 1
   }
  ],
  "postup": [

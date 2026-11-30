@@ -32,7 +32,8 @@
    "nazov": "Pšeničná tortilla",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": "veľká (25 cm), teplá"
+   "poznamka": "veľká (25 cm), teplá",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Čedar",
@@ -44,7 +45,8 @@
    "nazov": "Avokádo",
    "mnozstvo": 2,
    "jednotka": "ks",
-   "poznamka": "zrelé, na kocky"
+   "poznamka": "zrelé, na kocky",
+   "kusy_na_tanier": 0.5
   },
   {
    "nazov": "Chili con carne v konzerve",

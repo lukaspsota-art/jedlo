@@ -1236,6 +1236,18 @@ diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
 - Hľadanie: prázdny výsledok navrhne slovo (`navrhHladania`: dopyt sa skracuje odzadu na ≥ 4 znaky, najčastejšie
   celé slovo s tým začiatkom, s diakritikou z textu receptu) — „slanináda“ → „Možno si myslel: slanina (181)“.
 
+### v35 — kusy sa nedelia, kocka (1. 12. 2026)
+- **`kusy_na_tanier` na INGREDIENCII** (krok 1 alebo 0,5): 259 surovín v 240 receptoch, zoznam schválil používateľ
+  (`export/kusy_kandidati_navrh.csv`, kandidátov hľadá `scripts/kusy_kandidati.js`). Pečivo, plátky chleba, vajce
+  v celku, avokádo po ½. **Mäso nikdy** (ani slanina/šunka v plátkoch), ani vajce v ceste/omáčke/plnke.
+- Kusy osoby = `kusyOsobe` = round(kusy na porciu × `porciaOsoby`), najmenej krok. `kusyDna` sčíta osoby (ručný
+  počet ľudí → zaokrúhli celok), `kusyBloku` blok (nákup po slote, detail a varenie cez všetky sloty jedla).
+  Zvyšok jedla sa škáluje ďalej; kcal zo zaokrúhlenia (`kusyKcalDelta`) dorovná `rescaleDen` (hlavný) a `_denOsoby`
+  (ostatní; `porciaOsoby` ide cez `_denOsoby` aj v dni s kusmi — `_maKusy`). Súčet dňa, Výživa a „Na tanier" ho rátajú.
+- Detail, „Priprav si", kroky aj varenie bloku ukážu celé kusy za blok a „na tanier: Ja 2 · Osoba 2 1" len v kontexte
+  plánu (`_kusCtx`: kým človek nezmení porcie; `kusyVKontexte`). Memo `_memoKusy` je `var` (TDZ, ako `_memoPevna`).
+- 🎲 si pamätá 40 hodov (`KOCKA_PAMAT`, bolo 6) — turnaj podľa skóre inak vracal ~7 favoritov dookola.
+
 ## Stav a otvorené veci (4. 10. 2026)
 Všetkých 10 testovacích sád je zelených (**377 kontrol**), `test_regresie.js` hlási **0 otvorených
 chýb**, E2E **515/516** (jediné zlyhanie je známa vlastnosť Edge s `navigator.onLine`; xfail „med“

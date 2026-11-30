@@ -44,7 +44,8 @@
    "nazov": "Toastový chlieb",
    "mnozstvo": 6,
    "jednotka": "plátok",
-   "poznamka": "biely, bez kôrky, na vajíčkový sendvič"
+   "poznamka": "biely, bez kôrky, na vajíčkový sendvič",
+   "kusy_na_tanier": 0.5
   },
   {
    "nazov": "Avokádo",
@@ -62,7 +63,8 @@
    "nazov": "Toastový chlieb",
    "mnozstvo": 4,
    "jednotka": "plátok",
-   "poznamka": "biely, bez kôrky, na avokádový sendvič"
+   "poznamka": "biely, bez kôrky, na avokádový sendvič",
+   "kusy_na_tanier": 0.5
   },
   {
    "nazov": "Ľadový šalát",
@@ -116,7 +118,8 @@
    "nazov": "Celozrnný toastový chlieb",
    "mnozstvo": 4,
    "jednotka": "plátok",
-   "poznamka": "bez kôrky, na sendvič s roastbeefom"
+   "poznamka": "bez kôrky, na sendvič s roastbeefom",
+   "kusy_na_tanier": 0.5
   }
  ],
  "postup": [

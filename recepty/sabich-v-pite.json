@@ -62,7 +62,8 @@
    "nazov": "Vajce",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": "uvarené na tvrdo, plátky"
+   "poznamka": "uvarené na tvrdo, plátky",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Rastlinný olej",
@@ -74,7 +75,8 @@
    "nazov": "Pita",
    "mnozstvo": 4,
    "jednotka": "ks",
-   "poznamka": ""
+   "poznamka": "",
+   "kusy_na_tanier": 1
   },
   {
    "nazov": "Hummus",
