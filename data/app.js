@@ -3150,12 +3150,14 @@ function _regenerujSlotTicho(di,slot,vylucit){
 function _zrkadliHrniec(dni,zdroj,len){ if(!S.profil.jedenHrniec) return; const ciel=zdroj==="Obed"?"Večera":"Obed";
   dni.forEach(d=>{ const p=S.plan[datumPre(d)]; if(!p||!p[zdroj]||!slotyDna(d).includes(ciel)||jeZamknute(d,ciel)) return;
     if(len&&!len.has(d)) return; p[ciel]=p[zdroj].slice(); }); }
-const _hody={};
+const _hody={}, KOCKA_PAMAT=40;
 function _zablikaj(di,slot){ setTimeout(()=>{ document.querySelectorAll('[data-bunka="'+di+'-'+slot+'"]').forEach(e=>animuj(e,"vymenene")); },0); }
 function regenerujSlot(di,slot){ if(document.body.classList.contains("generujem")){ toast("Počkaj, kým dokončím jedálniček."); return; } _strukZPlanu(di,slot); _bunkaAkcie=di+"-"+slot; const k0=komponent(slotIds(di,slot)[0]); zapamatajTyzden();
   const ina=slot==="Obed"?"Večera":slot==="Večera"?"Obed":null;
   const spolu=new Set(ina?denyBloku(di).filter(d=>slotIds(d,ina)[0]&&slotIds(d,ina)[0]===slotIds(d,slot)[0]):[]);
-  const kl=S.viewOd+"|"+blokIndex(di)+"|"+slot, h=_hody[kl]=(_hody[kl]||[]); if(k0) h.push(k0.id); if(h.length>6) h.shift();
+  // 1. 12.: pamäť 6 hodov + turnaj podľa skóre vracal tých istých ~7 favoritov dookola (raňajky 11 rôznych z 20 hodov).
+  // 40 hodov: keď sa pool minie, _regenerujSlotTicho sa vráti k celému poolu (`if(p.length)`), slot nikdy neostane prázdny.
+  const kl=S.viewOd+"|"+blokIndex(di)+"|"+slot, h=_hody[kl]=(_hody[kl]||[]); if(k0) h.push(k0.id); if(h.length>KOCKA_PAMAT) h.shift();
   const dni=_regenerujSlotTicho(di,slot,new Set(h)); if(!dni){ toast("Pre "+slot.toLowerCase()+" som nenašiel inú možnosť."); return; }
   if(spolu.size) _zrkadliHrniec(dni,slot,spolu);
   dni.forEach(d=>{ const m=S.planM&&S.planM[datumPre(d)]; if(m) delete m[slot]; }); // ručná veľkosť patrila starému jedlu

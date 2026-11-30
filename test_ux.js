@@ -1573,5 +1573,11 @@ ok("25. 11.: „slanináda“ nič nenájde, ale prázdny výsledok navrhne „s
   assert.strictEqual(app.navrhHladania("xyzqw"), null);
   assert.strictEqual(app.navrhHladania("kura bez ryze"), null);
 });
+ok("1. 12.: 🎲 jedla sa netočí dookola — 20 hodov raňajok dá 20 rôznych jedál (bolo 11–12 pri pamäti 6 hodov)", async () => {
+  const app = load({ seed: 7 });
+  await app.generujJedalnicek(true);
+  const videne = []; for (let i = 0; i < 20; i++) { app.regenerujSlot(0, "Raňajky"); videne.push(app.slotIds(0, "Raňajky")[0]); }
+  assert.strictEqual(new Set(videne).size, 20, videne.join(", "));
+});
 
 spusti().catch(e => { console.error(String(e.message || e)); process.exit(1); });
