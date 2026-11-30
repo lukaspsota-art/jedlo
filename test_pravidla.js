@@ -769,5 +769,31 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
     ok("bez dorovnania sa porcie neškálujú (žiadny faktor)", () => assert.strictEqual(faktor, 0));
   }
 
+  nadpis("\nBod 4 (1. 12.) — zmena nastavení vymení len jedlá, ktoré porušujú PRÁVE ZMENENÉ pravidlo");
+  {
+    const a = novy(1, { profil: { osoby: 2, kcal: 1800, diabetes: true, zdrojeOff: "Varecha.sk",
+      stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1400 }] } });
+    a.toastSpat = () => {};
+    a.S.viewOd = a.pondelokPre(a.dnesISO());
+    const ruka = { 2: ["segedin-a-knedla-z-rozkami"], 3: ["zemiakovy-paprikas-inovovany"], 4: ["kuraci-paprikas"] };
+    [0, 1, 2, 3, 4, 5, 6].forEach(di => { a.S.plan[a.datumPre(di)] = {}; });
+    for (const di in ruka) a.S.plan[a.datumPre(+di)]["Obed"] = ruka[di].slice();
+    const obed = di => a.slotIds(di, "Obed")[0];
+    a.S.profil.diabetes = false; a.opravPlanPoZmene("diétou", { diabetes: true });
+    ok("vypnutie 🩺: ručne vybraté jedlá z vypnutého zdroja (Varecha) ostanú — segedín aj oba paprikáše", () =>
+      assert.deepStrictEqual([2, 3, 4].map(obed), ["segedin-a-knedla-z-rozkami", "zemiakovy-paprikas-inovovany", "kuraci-paprikas"]));
+    ok("bunka jedlo z vypnutého zdroja len označí (📚), bez ⚠ a výzvy na výmenu", () => {
+      const h = a.planBunka(2, "Obed"); assert.ok(/📚 z vypnutého zdroja \(Varecha\.sk\)/.test(h) && !/⚠/.test(h), h.slice(0, 300)); });
+    a.S.profil.diabetes = true; a.opravPlanPoZmene("diétou", { diabetes: false });
+    ok("zapnutie 🩺: segedín s knedľou a zemiakový paprikáš (pri 🩺 v poriadku) ostanú", () =>
+      assert.deepStrictEqual([2, 3].map(obed), ["segedin-a-knedla-z-rozkami", "zemiakovy-paprikas-inovovany"]));
+    ok("zapnutie 🩺: kurací paprikáš („veľa tuku“) porušuje práve zapnuté pravidlo — vymení sa", () =>
+      assert.notStrictEqual(obed(4), "kuraci-paprikas"));
+    a.S.profil.lepok = true; a.opravPlanPoZmene("diétou", { lepok: false });
+    ok("zapnutie „bez lepku“: segedín s knedľou (lepok) sa vymení, bezlepkové jedlo ostane", () => {
+      assert.notStrictEqual(obed(2), "segedin-a-knedla-z-rozkami");
+      assert.ok(a.diety(a.receptById(obed(2))).bezlepku, obed(2)); });
+  }
+
   console.log("\nOK — " + bezov + " kontrol prešlo.");
 }).catch(e => { console.error(String(e.message || e.stack || e)); process.exit(1); });

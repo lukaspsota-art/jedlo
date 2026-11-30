@@ -931,11 +931,12 @@ function zdrojeOffAktivne(){ const k=(S.profil.zdrojeOff||"")+"#"+RECEPTY.length
   if(_zdrojeAkt.k!==k){ const off=zdrojeOff();
     _zdrojeAkt={k, set:(off.size && zdrojeList().every(([z])=>off.has(z))) ? new Set() : off}; }
   return _zdrojeAkt.set; }
-function prejdeProfil(r){
+function prejdeProfil(r,bezZdroja){
   if(S.skryte[r.id]) return false; // skryté recepty sa nikdy nedostanú do generátora/plánu/návrhov
   // v31: vypnutý zdroj sa neukáže NIKDE — Recepty, hľadanie, návrhy, generátor, Domov.
   // Recept, ktorý už je v pláne, ostáva (plán číta cez receptById, rovnako ako skryté recepty).
-  if(!jeVyrobok(r)){ const off=zdrojeOffAktivne(); if(off.size && off.has(zdrojRodina(r))) return false; }
+  // `bezZdroja`: bunka plánu rozlišuje „z vypnutého zdroja" (len označí) od diéty (⚠ vymeň).
+  if(!bezZdroja&&!jeVyrobok(r)){ const off=zdrojeOffAktivne(); if(off.size && off.has(zdrojRodina(r))) return false; }
   const d=diety(r);
   if(S.profil.ryby && d.ryby) return false;
   if(S.profil.lepok && !d.bezlepku) return false;
@@ -2844,7 +2845,9 @@ function planBunka(di,slot,menovka){
     const pp=(S.slotPpl[datumPre(di)]||{})[slot];
     const porc=pp>0?` · 👥 ${sklon(pp,"porcia","porcie","porcií")}`:"";
     const vn=vegNahradaText(komponent(ids[0]),vegPodiel(di,slot)), k0=komponent(ids[0]);
-    const nesedi=k0&&!k0._priloha&&!k0._left&&!vhodnyPrePlan(k0)?'<span class="pc-veg" role="note" style="color:var(--signal)">⚠ '+escHtml(dovodNevhodne(k0))+' — vymeň 🎲</span>':"";
+    // 1. 12.: jedlo z vypnutého zdroja v pláne ostáva — bunka ho len označí (bez ⚠ a výzvy na výmenu)
+    const nesedi=k0&&!k0._priloha&&!k0._left&&!vhodnyPrePlan(k0)?(vhodnyPrePlan(k0,true)?'<span class="pc-veg" role="note">📚 '+escHtml(dovodNevhodne(k0))+'</span>'
+      :'<span class="pc-veg" role="note" style="color:var(--signal)">⚠ '+escHtml(dovodNevhodne(k0))+' — vymeň 🎲</span>'):"";
     const mini=(k0&&!k0._priloha)?`<span class="${thumbTrieda(k0)} th-mini" aria-hidden="true">${thumbHTML(k0,true)}</span>`:"";
     const mm=mimoMena(di,slot), stl=stravniciList(), prit=mm.length&&stl[0]&&!jeDomaVSlote(stl[0],di,slot)?stl.find(p=>jeDomaVSlote(p,di,slot)):null;
     // kolo 13 (používateľ): keď hlavný stravník je mimo domu, čísla v bunke patria prvému, kto je doma
@@ -3258,13 +3261,19 @@ function nacitajSablonuDoTyzdna(planTpl,planFTpl){
 // zdroje sa odvtedy mohli zmeniť (5 pribalených jedálničkov dávalo pri „bez lepku" 6–21 porušení).
 // Hlavné jedlo slotu (nie `prf:` príloha), ktoré dnes neprejde prejdeProfil, vymení ten istý výber
 // ako 🎲 — ale LEN v dňoch, kde to jedlo bolo; ostatné dni bloku ostanú, ako boli v šablóne.
-function _vymenNevhodne(){ let n=0; const dotknute=new Set();
+// Zmena profilu (1. 12.): `predP` = hodnoty profilu PRED zmenou (len zmenené kľúče). Vymení sa len jedlo, ktoré
+// predtým sedelo a teraz nesedí — teda porušuje PRÁVE ZMENENÉ pravidlo. Ručne vybraté jedlo z vypnutého zdroja
+// (segedín z Varechy) tak vypnutie 🩺 neodnesie. Bez `predP` (šablóna, kópia týždňa) sa vymení všetko nevhodné.
+function _sProfilom(pred,fn){ const akt=S.profil; S.profil=Object.assign({},akt,pred); try{ return fn(); } finally { S.profil=akt; } }
+function _vymenNevhodne(predP){ let n=0; const dotknute=new Set();
+  // zdroj sa pri zmene profilu neposudzuje vôbec (bezZdroja) — vypnutý zdroj nie je pravidlo, ktoré sa práve zmenilo
+  const bolo=predP?new Map():null, predOk=x=>{ if(!bolo) return true; if(!bolo.has(x)) bolo.set(x,_sProfilom(predP,()=>typeof x==="string"?_prilohaPrejde(x):vhodnyPrePlan(x,true))); return bolo.get(x); };
   for(let di=0;di<7;di++) Object.keys(S.plan[datumPre(di)]||{}).forEach(slot=>{
     const id=slotIds(di,slot)[0]; if(typeof id!=="string"||/^(prf|left):/.test(id))return;
     const r=receptById(id);
-    if(r&&vhodnyPrePlan(r)){ // hlavné jedlo sedí — skontroluj prílohy a doplnky v slote
+    if(r&&(vhodnyPrePlan(r,!!predP)||!predOk(r))){ // hlavné jedlo sedí (alebo nesedelo už pred zmenou) — skontroluj prílohy a doplnky v slote
       for(let d=0;d<7;d++){ const ids=slotIds(d,slot); if(ids[0]!==id||ids.length<2) continue; const iso=datumPre(d);
-        const ok=[ids[0]].concat(ids.slice(1).filter(x=>/^left:/.test(x)||_prilohaPrejde(x)));
+        const ok=[ids[0]].concat(ids.slice(1).filter(x=>/^left:/.test(x)||_prilohaPrejde(x)||!predOk(x)));
         if(ok.length<ids.length){ const pr=jeHlavnyChodSlot(slot)?prilohaPre(r,0):null; if(pr&&!ok.includes(pr)&&ids.slice(1).some(x=>/^prf:/.test(x))) ok.push(pr);
           S.plan[iso][slot]=ok; dotknute.add(d); n++; } }
       return; }
@@ -3393,10 +3402,10 @@ function dovodDiabetu(r){ if(!r||r._priloha) return ""; let x=_memoDia.get(r.id)
   _memoDia.set(r.id,x); return x; }
 function nevhodneDiabetu(r){ return !!dovodDiabetu(r); }
 // Prečo jedlo v pláne nesedí — bunka to povie slovom, nie len „nesedí s diétou" (kolo 4, diabetik).
-function dovodNevhodne(r){ if(!r) return ""; if(!prejdeProfil(r)) return "nesedí s diétou alebo zákazmi"; if(domacnostCitliva()&&nevhodneCitlivym(r)) return "nevhodné pre dieťa alebo tehotnú";
+function dovodNevhodne(r){ if(!r) return ""; if(!prejdeProfil(r,true)) return "nesedí s diétou alebo zákazmi"; if(!prejdeProfil(r)) return "z vypnutého zdroja ("+zdrojRodina(r)+")"; if(domacnostCitliva()&&nevhodneCitlivym(r)) return "nevhodné pre dieťa alebo tehotnú";
   if(maleDieta()&&nevhodneMalym(r)) return "nevhodné pre malé dieťa"; if(S.profil.diabetes&&nevhodneDiabetu(r)) return "pri diabete nevhodné ("+dovodDiabetu(r)+")";
   if(S.profil.menejSoli&&solNaPorciu(r)>1.5) return "príliš slané"; if(vegPodiel()>0&&jeVyrobok(r)&&!diety(r).veg) return "výrobok s mäsom pre vegetariána"; return "nesedí s nastavením"; }
-function vhodnyPrePlan(r){ return !!r && prejdeProfil(r) && !(domacnostCitliva()&&nevhodneCitlivym(r)) && !(maleDieta()&&nevhodneMalym(r)) && !(S.profil.diabetes&&nevhodneDiabetu(r)) && !(vegPodiel()>0&&jeVyrobok(r)&&!diety(r).veg)
+function vhodnyPrePlan(r,bezZdroja){ return !!r && prejdeProfil(r,bezZdroja) && !(domacnostCitliva()&&nevhodneCitlivym(r)) && !(maleDieta()&&nevhodneMalym(r)) && !(S.profil.diabetes&&nevhodneDiabetu(r)) && !(vegPodiel()>0&&jeVyrobok(r)&&!diety(r).veg)
   && !(S.profil.menejSoli && solNaPorciu(r)>(jeVyrobok(r)?1:jeRybaJedlo(r)?2:1.5)) && !(!jeVyrobok(r)&&solNaPorciu(r)>5); }
 // Červené a spracované mäso na porciu (surové g). WHO/WCRF: najviac ~350–500 g vareného (~700 g surového)
 // týždenne. Kolo 2 (výživa): 2×2000 kcal malo 585–637 g a muž 2500 kcal 714 g surového, 54 % týždňov nad limit.
@@ -4701,11 +4710,11 @@ function onboardingModal(){ normStravnici(); const l=stravniciList();
     <p class="info">Číslo pri mene je kcal na deň. Nevieš koľko? Bežne 1800–2000 pre ženu a 2200–2500 pre muža; presnejšie to spočíta ⚙️ Nastavenia → 🧮 Vypočítať kalorický cieľ.</p>
     <h3 class="sekcia">🥗 Máš nejaké obmedzenia?</h3>
     <label class="switch"><input type="checkbox" ${jeBezMasa()?"checked":""} onchange="bezMasaNastav(this.checked)"> 🌱 Bez mäsa (vegetarián)</label>
-    <label class="switch"><input type="checkbox" ${S.profil.ryby?"checked":""} onchange="S.profil.ryby=this.checked;save();opravPlanPoZmene('diétou')"> 🐟 Bez rýb</label>
-    <label class="switch"><input type="checkbox" ${S.profil.lepok?"checked":""} onchange="S.profil.lepok=this.checked;save();opravPlanPoZmene('diétou')"> 🌾 Bez lepku</label>
-    <label class="switch"><input type="checkbox" ${S.profil.mlieko?"checked":""} onchange="S.profil.mlieko=this.checked;save();opravPlanPoZmene('diétou')"> 🥛 Bez laktózy</label>
-    <label class="switch"><input type="checkbox" ${S.profil.menejSoli?"checked":""} onchange="S.profil.menejSoli=this.checked;save();opravPlanPoZmene('diétou')"> 🧂 Menej soli (vysoký tlak)</label>
-    <label class="switch"><input type="checkbox" ${S.profil.diabetes?"checked":""} onchange="S.profil.diabetes=this.checked;save();opravPlanPoZmene('diétou')"> 🩺 Diabetes 2. typu (menej sacharidov)</label>
+    <label class="switch"><input type="checkbox" ${S.profil.ryby?"checked":""} onchange="S.profil.ryby=this.checked;save();opravPlanPoZmene('diétou',{ryby:!this.checked})"> 🐟 Bez rýb</label>
+    <label class="switch"><input type="checkbox" ${S.profil.lepok?"checked":""} onchange="S.profil.lepok=this.checked;save();opravPlanPoZmene('diétou',{lepok:!this.checked})"> 🌾 Bez lepku</label>
+    <label class="switch"><input type="checkbox" ${S.profil.mlieko?"checked":""} onchange="S.profil.mlieko=this.checked;save();opravPlanPoZmene('diétou',{mlieko:!this.checked})"> 🥛 Bez laktózy</label>
+    <label class="switch"><input type="checkbox" ${S.profil.menejSoli?"checked":""} onchange="S.profil.menejSoli=this.checked;save();opravPlanPoZmene('diétou',{menejSoli:!this.checked})"> 🧂 Menej soli (vysoký tlak)</label>
+    <label class="switch"><input type="checkbox" ${S.profil.diabetes?"checked":""} onchange="S.profil.diabetes=this.checked;save();opravPlanPoZmene('diétou',{diabetes:!this.checked})"> 🩺 Diabetes 2. typu (menej sacharidov)</label>
     <label class="switch"><input type="checkbox" ${S.profil.domaca?"checked":""} onchange="S.profil.domaca=this.checked;save()"> 🏡 Najmä domáca kuchyňa</label>
     <div class="btn-row akcie-lepiva" style="margin-top:18px;justify-content:space-between"><button class="btn ghost" onclick="dokonciOnboarding();zavriPick()">Preskočiť</button><button class="btn primary" onclick="dokonciOnboarding();zavriPick();if(new Date().getDay()%6===0)S.viewOd=pridajDni(pondelokPre(dnesISO()),7);prepni('planovac');generujTlacidlo(false)">✨ Zostaviť prvý jedálniček</button></div>
   </div>`;
@@ -4736,10 +4745,10 @@ function renderGenWizard(){ const cfg=S.genCfg; const dni=["Po","Ut","St","Št",
     <label class="switch"><input type="checkbox" ${cfg.cielMode?"checked":""} onchange="S.genCfg.cielMode=this.checked;save()"> Dorovnať dni na cieľ (upraví veľkosť porcií)</label>
 
     <h3 class="sekcia">🥗 Diéty a suroviny</h3>
-    <label class="switch"><input type="checkbox" ${S.profil.ryby?"checked":""} onchange="S.profil.ryby=this.checked;save();opravPlanPoZmene('diétou')"> 🐟 Bez rýb</label>
-    <label class="switch"><input type="checkbox" ${S.profil.lepok?"checked":""} onchange="S.profil.lepok=this.checked;save();opravPlanPoZmene('diétou')"> 🌾 Bez lepku</label>
-    <label class="switch"><input type="checkbox" ${S.profil.mlieko?"checked":""} onchange="S.profil.mlieko=this.checked;save();opravPlanPoZmene('diétou')"> 🥛 Bez laktózy</label>
-    <div class="field"><label>Zakázané suroviny (nikdy, oddeľ čiarkou)</label><textarea onchange="S.profil.zakazane=this.value;save();opravPlanPoZmene('diétou')" style="width:100%;min-height:52px;padding:8px;border:1px solid var(--line);border-radius:8px">${escHtml(S.profil.zakazane)}</textarea></div>
+    <label class="switch"><input type="checkbox" ${S.profil.ryby?"checked":""} onchange="S.profil.ryby=this.checked;save();opravPlanPoZmene('diétou',{ryby:!this.checked})"> 🐟 Bez rýb</label>
+    <label class="switch"><input type="checkbox" ${S.profil.lepok?"checked":""} onchange="S.profil.lepok=this.checked;save();opravPlanPoZmene('diétou',{lepok:!this.checked})"> 🌾 Bez lepku</label>
+    <label class="switch"><input type="checkbox" ${S.profil.mlieko?"checked":""} onchange="S.profil.mlieko=this.checked;save();opravPlanPoZmene('diétou',{mlieko:!this.checked})"> 🥛 Bez laktózy</label>
+    <div class="field"><label>Zakázané suroviny (nikdy, oddeľ čiarkou)</label><textarea onchange="const pz=S.profil.zakazane;S.profil.zakazane=this.value;save();opravPlanPoZmene('diétou',{zakazane:pz})" style="width:100%;min-height:52px;padding:8px;border:1px solid var(--line);border-radius:8px">${escHtml(S.profil.zakazane)}</textarea></div>
     <div class="field"><label>Chcem uprednostniť / spotrebovať</label><textarea onchange="S.profil.watch=this.value;save()" style="width:100%;min-height:52px;padding:8px;border:1px solid var(--line);border-radius:8px">${escHtml(S.profil.watch)}</textarea></div>
     <div class="field"><label>Min. bielkovín / deň (0 = neriešiť)</label><input type="number" value="${S.profil.biel||0}" onchange="S.profil.biel=Math.min(400,Math.max(0,parseInt(this.value)||0));save()" style="width:130px;padding:8px;border:1px solid var(--line);border-radius:8px"></div>
 
@@ -5976,14 +5985,14 @@ function zmenStravnika(i,k,v){ const l=stravniciList().slice(); if(!l[i])return;
     else if(n<1200&&!jeDieta(l[i])) toast("⚠ Pod 1200 kcal na deň sa ťažko pokryje vláknina, vitamíny a minerály. Dlhodobo len po dohode s lekárom.");
     else setTimeout(()=>{ if(S.genCfg&&S.genCfg.cielMode) toast("Porcie som prepočítal ("+(l[i].nazov||"stravník")+": "+n+" kcal)."); },0);
     setTimeout(_prepocitajPlan,0); }
-  else if(k==="typ"||k==="veg"){ if(k==="veg") l[i].veg=!!v;
+  else if(k==="typ"||k==="veg"){ const stPred=JSON.parse(JSON.stringify(l)); if(k==="veg") l[i].veg=!!v;
     else { const pred=l[i].typ||"", kc=+l[i].kcal; l[i].typ=v;
       // Typ predvyplní kcal len vtedy, keď boli predvolené (CIEL_DEF alebo z predošlého typu) — ručne zadané 1700/2000 neprepíše.
       if(v==="tehotna") setTimeout(()=>toast("🤰 Tehotná / dojčiaca: appka vynechá surové mäso a ryby, plesňové syry, alkohol a kávu. Bryndzu a syry kupuj pasterizované, klíčky tepelne uprav. V 2. trimestri pridaj ~250 kcal, v 3. a pri dojčení ~500 kcal. Jód, kyselinu listovú a DHA appka nesleduje — tie rieš s lekárom.",null,12000),0);
       if(TYP_KCAL[v] && (!kc||kc===CIEL_DEF||kc===TYP_KCAL[pred])){ l[i].kcal=TYP_KCAL[v]; toast(TYP_STRAV[v]+": nastavil som "+TYP_KCAL[v]+" kcal na deň (odporúčanie EFSA pri bežnom pohybe). Upraviť ho môžeš."); setTimeout(()=>{ renderStravnici(); _prepocitajPlan(); },0); }
       // typ bez vlastných kcal (tehotná, dospelý) po type s vlastnými: predvolené kcal starého typu (dieťa 1700) nechať nesmie
       else if(!TYP_KCAL[v] && TYP_KCAL[pred] && kc===TYP_KCAL[pred]){ l[i].kcal=CIEL_DEF; toast("Nastavil som "+CIEL_DEF+" kcal na deň (predvolený cieľ dospelého). Upraviť ho môžeš."); setTimeout(()=>{ renderStravnici(); _prepocitajPlan(); },0); } }
-    setTimeout(()=>opravPlanPoZmene("domácnosťou"),0); }
+    setTimeout(()=>opravPlanPoZmene("domácnosťou",{stravnici:stPred}),0); }
   else if(k==="alkTyz"||k==="doska"){ const x=Math.round(parseFloat(String(v).replace(",",".")));
     if(x>0&&isFinite(x)) l[i][k]=Math.min(k==="doska"?3000:20000,x); else delete l[i][k]; }
   else l[i][k]=v;
@@ -6066,12 +6075,12 @@ function ulozProfil(){ normStravnici(); const dietaPred=JSON.stringify([S.profil
   S.profil.temaAuto=(_tema==="auto"); S.profil.dark=(_tema==="tmava"); { const pr=document.querySelector('input[name="p-paleta"]:checked'); if(pr) S.profil.paleta=pr.value; const ps=document.querySelector('input[name="p-pismo"]:checked'); if(ps) S.profil.pismo=ps.value; } S.akcie=document.getElementById("p-akcie").value; S.profil.watch=document.getElementById("p-watch").value; S.profil.zakazane=document.getElementById("p-zakazane").value; { const pv=document.getElementById("p-veg"); if(pv && pv.checked!==jeBezMasa()) bezMasaNastav(pv.checked); }; S.profil.kupSnack=document.getElementById("p-kupsnack").checked; S.profil.cielTyp=document.getElementById("p-cieltyp").value; S.profil.okno=document.getElementById("p-okno").checked; S.profil.oknostart=_oknoStart(parseInt(document.getElementById("p-oknostart").value));
   applyVzhlad(); save(); { const ok=document.getElementById("profil-ok"); if(ok){ ok.textContent="Uložené ✓"; clearTimeout(ok._t); ok._t=setTimeout(()=>{ ok.textContent="Zmeny sa ukladajú hneď."; },2500); } } renderGrid();
   { const d=document.getElementById("p-diabetes"); if(d) S.profil.diabetes=d.checked; }
-  if(dietaPred!==JSON.stringify([S.profil.ryby,S.profil.lepok,S.profil.mlieko,S.profil.zakazane,S.profil.menejSoli,S.profil.diabetes])) opravPlanPoZmene("diétou"); }
+  if(dietaPred!==JSON.stringify([S.profil.ryby,S.profil.lepok,S.profil.mlieko,S.profil.zakazane,S.profil.menejSoli,S.profil.diabetes])){ const [ryby,lepok,mlieko,zakazane,menejSoli,diabetes]=JSON.parse(dietaPred); opravPlanPoZmene("diétou",{ryby,lepok,mlieko,zakazane,menejSoli,diabetes}); } }
 // Po zmene diéty, zákazov alebo stravníkov (dieťa, vegetarián) sa naplánovaný týždeň neprepočítal — nákup kúpil bagetu celiatikovi.
-function opravPlanPoZmene(coho){ zapamatajTyzden(); let n=_vymenNevhodne();
+function opravPlanPoZmene(coho,pred){ zapamatajTyzden(); let n=_vymenNevhodne(pred);
   // Kolo 3 (alergik): opravil sa len zobrazený týždeň, nasledujúci mal ďalej bagetu a orieškový puding.
   const od0=S.viewOd, od=pondelokPre(dnesISO());
-  [...new Set(Object.keys(S.plan||{}).filter(iso=>/^\d{4}-\d\d-\d\d$/.test(iso)).map(pondelokPre))].filter(t=>t>=od&&t!==od0).forEach(t=>{ S.viewOd=t; n+=_vymenNevhodne(); });
+  [...new Set(Object.keys(S.plan||{}).filter(iso=>/^\d{4}-\d\d-\d\d$/.test(iso)).map(pondelokPre))].filter(t=>t>=od&&t!==od0).forEach(t=>{ S.viewOd=t; n+=_vymenNevhodne(pred); });
   S.viewOd=od0;
   if(n){ save(); renderPlan(); if(document.getElementById("v-domov").classList.contains("active"))renderDash(); toastSpat("Vymenil som "+sklon(n,"jedlo","jedlá","jedál")+", ktoré nesedeli s "+coho+"."); } }
 

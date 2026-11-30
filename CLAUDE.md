@@ -1247,6 +1247,11 @@ diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
 - Detail, „Priprav si", kroky aj varenie bloku ukážu celé kusy za blok a „na tanier: Ja 2 · Osoba 2 1" len v kontexte
   plánu (`_kusCtx`: kým človek nezmení porcie; `kusyVKontexte`). Memo `_memoKusy` je `var` (TDZ, ako `_memoPevna`).
 - 🎲 si pamätá 40 hodov (`KOCKA_PAMAT`, bolo 6) — turnaj podľa skóre inak vracal ~7 favoritov dookola.
+- **Zmena profilu vymení len jedlo, ktoré porušuje PRÁVE ZMENENÉ pravidlo**: `opravPlanPoZmene(coho, predP)`, `predP` =
+  hodnoty pred zmenou (`{diabetes:!this.checked}`, `{stravnici:kópia}`); `_vymenNevhodne(predP)` vymení len jedlo, ktoré
+  pod starým profilom (`_sProfilom`) sedelo a teraz nesedí. Vypnutý zdroj sa pri tom neposudzuje (`vhodnyPrePlan(r,true)`,
+  `prejdeProfil(r,bezZdroja)`) — jedlo z neho v pláne ostane a bunka ho len označí „📚 z vypnutého zdroja". Nový volajúci
+  musí `predP` poslať, inak sa vymení všetko nevhodné (správanie šablóny a kópie týždňa).
 
 ## Stav a otvorené veci (4. 10. 2026)
 Všetkých 10 testovacích sád je zelených (**377 kontrol**), `test_regresie.js` hlási **0 otvorených
