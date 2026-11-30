@@ -253,8 +253,8 @@ ok("kúpiš 1 balenie (42 g), ale spotreba je 30 g — nemieša sa to", () => {
   assert.ok(Math.abs(it.gramy - 30) < 0.001, "spotreba má byť 30 g, je " + it.gramy);
   assert.ok(Math.abs(it.cenaSpotreba - 30 / 100 * p.cena100) < 1e-9, "cena spotreby: " + it.cenaSpotreba);
   assert.ok(Math.abs(it.cenaBalenia - 42 / 100 * p.cena100) < 1e-9, "cena balenia: " + it.cenaBalenia);
-  assert.ok(/1× 42 g/.test(it.mnoz), "v riadku chýba „bal.: 1× 42 g“: " + cistyText(it.mnoz));
-  assert.ok(/30 g/.test(cistyText(it.mnoz)), "chýba spotreba 30 g: " + cistyText(it.mnoz));
+  // 24. 11.: balenia sa v riadku neukazujú — len presná hmotnosť
+  assert.strictEqual(cistyText(it.mnoz), "30 g", "riadok má byť presne „30 g“: " + cistyText(it.mnoz));
 });
 ok("43 g potreby = 2 balenia po 42 g (zaokrúhľuje sa nahor)", () => {
   const p = app.najdiPotravinu("Droždie");
@@ -660,6 +660,42 @@ ok("expirovaná zásoba sa neodpisuje prvá a „Doplniť zásoby“ ju nepočí
   assert.strictEqual(app.chybaDoMinima({ nazov: "Ryža", mnozstvo: 800, jednotka: "g", min: 500 }), 0);
   S.spajza = [];
 });
+ok("25. 11.: odpis nemaže zásobu s minimom; minimum platí pre potravinu; kúpené doplní prázdnu zásobu", () => {
+  const r = fakeRecept("Odpis min", [{ nazov: "Ryža", mnozstvo: 300, jednotka: "g" }]);
+  S.spajza = [{ id: 1, nazov: "Ryža", mnozstvo: 200, jednotka: "g", kluc: "ryža", min: 500, miesto: "Špajza" }];
+  app.odpisRecept(r, 1, 1);
+  assert.strictEqual(S.spajza.length, 1, "zásoba s minimom zmizla");
+  assert.strictEqual(S.spajza[0].mnozstvo, 0);
+  app.pridajDoSpajze("Ryža", app.najdiPotravinu("Ryža"), 1000, "g");
+  assert.strictEqual(S.spajza.length, 1, "kúpené vytvorilo druhú zásobu: " + JSON.stringify(S.spajza));
+  assert.strictEqual(S.spajza[0].mnozstvo, 1000);
+  S.spajza = [{ id: 1, nazov: "Ryža", mnozstvo: 200, jednotka: "g", kluc: "ryža", min: 500 }, { id: 2, nazov: "Ryža", mnozstvo: 1000, jednotka: "g", kluc: "ryža" }];
+  assert.strictEqual(app.chybaDoMinima(S.spajza[0]), 0, "1,2 kg ryže spolu je nad minimom 500 g");
+  S.spajza = [];
+});
+ok("25. 11.: vegetarián mimo domu — obed bez náhrady, večera s náhradou; sám vegetarián doma = celé bez mäsa", () => {
+  const st = S.profil.stravnici;
+  S.profil.stravnici = [{ nazov: "Ja", kcal: 2000 }, { nazov: "Jana", kcal: 1600, veg: true, mimo: "Obed" }];
+  assert.ok(app.vegPodiel() > 0.4, "domácnosť má podiel");
+  assert.strictEqual(app.vegPodiel(0, "Obed"), 0, "Jana v Po–Ut obeduje v práci");
+  assert.ok(Math.abs(app.vegPodiel(0, "Večera") - 1600 / 3600) < 1e-9);
+  S.profil.stravnici = [{ nazov: "Ja", kcal: 2000, mimo: "Obed" }, { nazov: "Jana", kcal: 1600, veg: true }];
+  assert.strictEqual(app.vegPodiel(0, "Obed"), 1, "doma je len vegetariánka");
+  const r = fakeRecept("Kura veg", [{ nazov: "Kuracie prsia", mnozstvo: 400, jednotka: "g" }]);
+  const ing = app.ingrediencieNaNakup(r, 1);
+  assert.ok(ing.find(i => /kurac/i.test(i.nazov)).mnozstvo === 0 && ing.some(i => i.nazov === "Tofu"), JSON.stringify(ing));
+  S.profil.stravnici = st;
+});
+ok("25. 11.: „dojedz, čo sa kazí“ vidí zmenu dátumu aj množstva zásoby", () => {
+  const r = fakeRecept("Due", [{ nazov: "Losos", mnozstvo: 300, jednotka: "g" }]);
+  S.spajza = [{ id: 1, nazov: "Losos", mnozstvo: 300, jednotka: "g", kluc: "losos", expiry: app.pridajDni(app.dnesISO(), 30) }];
+  assert.strictEqual(app.dueSkore(r), 0);
+  S.spajza[0].expiry = app.pridajDni(app.dnesISO(), 1);
+  assert.strictEqual(app.dueSkore(r), 20, "zmena dátumu spotreby sa neprejavila");
+  S.spajza[0].mnozstvo = 0;
+  assert.strictEqual(app.dueSkore(r), 0, "minutá zásoba stále zvýhodňuje recept");
+  S.spajza = [];
+});
 ok("oddelenie a id ručnej položky sa v Nákupe vykreslia ako text (stored XSS)", () => {
   planujLen([]);
   S.nakupManual = [{ id: "x');window.__xss=1;('", nazov: "Papier", odd: "<img src=x onerror=window.__xss=1>", done: false }];
@@ -748,7 +784,7 @@ ok("plán po odškrtnutí narastie → riadok sa vráti ako „dokúpiť +X“",
   assert.ok(Math.abs(po.gramy - (spolu - pred)) < 1e-6, "dokúpiť " + po.gramy + " g, čakané " + (spolu - pred));
   assert.ok(/dokúpiť \+/.test(app.riadokNakup(po)), "riadok nehovorí „dokúpiť“");
 });
-ok("kúpené balenie kryje rast plánu — 1 kg cibule ostane kúpený, kým plán neprekročí 1 kg", () => {
+ok("bez balení (24. 11.): kúpená cibuľa kryje len kúpené gramy — rast plánu treba dokúpiť", () => {
   const r1 = fakeRecept("Cibuľa 1", [{ nazov: "Cibuľa", mnozstvo: 400, jednotka: "g" }]);
   const r2 = fakeRecept("Cibuľa 2", [{ nazov: "Cibuľa", mnozstvo: 50, jednotka: "g" }]);
   planujVarky([[0, "Obed", r1]]);
@@ -756,7 +792,8 @@ ok("kúpené balenie kryje rast plánu — 1 kg cibule ostane kúpený, kým pl�
   app.checkNakup("cibuľa", true);
   S.plan[app.datumPre(0)]["Večera"] = [r2.id];
   assert.ok(app.nakupPolozky().grp["cibuľa"].grams <= 1000, "test čaká stále do 1 kg");
-  assert.ok(vRiadok(null, "Cibuľa").ck, "1 kg balenie pokrýva aj väčšiu potrebu, netreba dokupovať");
+  const po = vRiadok(null, "Cibuľa");
+  assert.ok(!po.ck && po.dokupit, "po náraste plánu má riadok hovoriť „dokúpiť“: " + JSON.stringify({ ck: po.ck, dokupit: po.dokupit }));
 });
 
 console.log("\nBalík 5 — B: „Kúpené do špajze“");
@@ -765,20 +802,21 @@ ok("odškrtnuté prejdú do špajze (balenie, jednotka, miesto, expirácia), zl�
     { nazov: "Olivový olej", mnozstvo: 2, jednotka: "PL" }, { nazov: "Losos", mnozstvo: 200, jednotka: "g" }, { nazov: "Soľ", mnozstvo: null, jednotka: "" }]);
   planujVarky([[0, "Obed", r]]);
   S.spajza = [{ id: 7, nazov: "Vajíčka", kluc: "vajíčk", mnozstvo: 4, jednotka: "ks", miesto: "Chladnička", expiry: "2099-01-01", min: 0 }];
-  const losos = vRiadok(null, "Losos").gramy;
+  const losos = vRiadok(null, "Losos").gramy, G0 = app.nakupPolozky().grp;
+  const vajKs = Math.ceil(G0["vajc"].grams / app.najdiPotravinu("Vajcia").g_za_ks - 1e-6);
   ["vajc", "cibuľa", "olivový olej", "losos"].forEach(k => app.checkNakup(k, true));
   const t0 = app.toast; let posl = null; app.toast = (m, a) => { posl = { m, a }; };
   app.kupeneDoSpajze();
   const spat = posl && posl.a;
   const z = n => S.spajza.filter(x => x.nazov === n);
-  assert.strictEqual(S.spajza.find(x => x.id === 7).mnozstvo, 14, "vajcia (1 balenie = 10 ks) sa nepripočítali k zásobe „Vajíčka“: " + JSON.stringify(S.spajza));
+  assert.strictEqual(S.spajza.find(x => x.id === 7).mnozstvo, 4 + vajKs, "vajcia (" + vajKs + " ks) sa nepripočítali k zásobe „Vajíčka“: " + JSON.stringify(S.spajza));
   assert.strictEqual(z("Vajcia").length, 0, "synonymum vytvorilo druhú zásobu");
   assert.ok(S.spajza.find(x => x.id === 7).expiry < "2099-01-01", "zlúčená zásoba má mať skoršiu expiráciu");
   const cib = z("Cibuľa")[0];
-  assert.ok(cib && cib.mnozstvo === 1000 && cib.jednotka === "g" && cib.miesto === "Špajza" && /^\d{4}-\d{2}-\d{2}$/.test(cib.expiry), "cibuľa: " + JSON.stringify(cib));
+  assert.ok(cib && cib.mnozstvo === Math.round(G0["cibuľa"].grams) && cib.jednotka === "g" && cib.miesto === "Špajza" && /^\d{4}-\d{2}-\d{2}$/.test(cib.expiry), "cibuľa: " + JSON.stringify(cib));
   const olej = z("Olivový olej")[0];
   const po = app.najdiPotravinu("Olivový olej");
-  assert.ok(olej && olej.jednotka === "ml" && olej.mnozstvo === Math.round(po.balenie_g / po.hustota), "olej (1 fľaša) má ísť v ml: " + JSON.stringify(olej));
+  assert.ok(olej && olej.jednotka === "ml" && olej.mnozstvo === Math.round(G0["olivový olej"].grams / po.hustota), "olej (kúpené množstvo) má ísť v ml: " + JSON.stringify(olej));
   const los = z("Losos")[0];
   assert.ok(los && Math.abs(los.mnozstvo - Math.round(losos)) < 1e-9 && los.miesto === "Chladnička", "losos: " + JSON.stringify(los));
   assert.strictEqual(z("Soľ").length, 0, "neodškrtnuté dochucovadlo sa presunulo");
@@ -802,14 +840,14 @@ ok("kanon v potraviny.json ukazuje na existujúcu potravinu, ktorá sama kanon n
   assert.strictEqual(zle.length, 0, "zlý kanon: " + zle.map(p => p.kluc + " → " + p.kanon).join(", "));
   assert.ok(app.POTRAVINY.filter(p => p.kanon).length > 50, "synonymá chýbajú");
 });
-ok("vajcia + vajíčka aj rasca + kmín + mletá rasca sú v nákupe JEDEN riadok s jedným balením", () => {
+ok("vajcia + vajíčka aj rasca + kmín + mletá rasca sú v nákupe JEDEN riadok", () => {
   const r = fakeRecept("Vajcia a vajíčka", [{ nazov: "Vajcia", mnozstvo: 3, jednotka: "ks" }, { nazov: "Vajíčka", mnozstvo: 2, jednotka: "ks" },
     { nazov: "Rasca", mnozstvo: 1, jednotka: "ČL" }, { nazov: "Kmín", mnozstvo: 1, jednotka: "ČL" }, { nazov: "Mletá rasca", mnozstvo: 1, jednotka: "ČL" }]);
   planujVarky([[0, "Obed", r]]);
   const rows = app.nakupItems();
   const vaj = rows.filter(x => x.p && x.p.kluc === "vajc");
   assert.strictEqual(vaj.length, 1, "vajcia v " + vaj.length + " riadkoch");
-  assert.ok(/^1× 10 ks/.test(cistyText(vaj[0].mnoz)), "5 ks na porciu = 1 balenie, je: " + cistyText(vaj[0].mnoz));
+  assert.ok(/^5 ks/.test(cistyText(vaj[0].mnoz)), "5 ks na porciu = 5 ks, je: " + cistyText(vaj[0].mnoz));
   assert.strictEqual(rows.filter(x => x.p && x.p.kluc === "rasca").length, 1, "rasca v " + rows.filter(x => /rasca|kmín/i.test(x.nazov)).map(x => x.nazov));
 });
 ok("12 cherry paradajok je 12 × 15 g; prepeličie vajcia nesadnú na slepačie", () => {
@@ -908,17 +946,32 @@ ok("#5: ručná položka patrí týždňu, „2 l mlieka“ sa rozparsuje, dvakr
   assert.ok(/pridajNakupRychlo\(\)/.test(htmlNakupu()), "chýba rýchle pridanie (režim Obchod skrýva pole)");
   app.toast = t0; S.nakupManual = [];
 });
-ok("#6: hlavný údaj je balenie z regálu, spotreba menším; výrobok „1 ks“ je len „N ks“; tekutiny v ml", () => {
+ok("#6 (24. 11.): riadok je presná hmotnosť, nie balenie; výrobok „1 ks“ je len „N ks“; tekutiny v ml", () => {
   const r = fakeRecept("Zobrazenie", [{ nazov: "Cibuľa", mnozstvo: 444, jednotka: "g" }, { nazov: "Hruška, balenie 1 ks (170 g)", mnozstvo: 3, jednotka: "ks" },
     { nazov: "Citrónová šťava", mnozstvo: 45, jednotka: "g" }, { nazov: "Mäta", mnozstvo: 8, jednotka: "list" }]);
   planujVarky([[0, "Obed", r]]);
   const c = vRiadok(null, "Cibuľa");
-  assert.ok(/^<b>1× 1 kg<\/b>/.test(c.mnoz) && /\(do jedál \d+ g\)/.test(cistyText(c.mnoz)), "cibuľa: " + c.mnoz);
+  assert.strictEqual(c.mnoz, "<b>444 g</b>", "cibuľa: " + c.mnoz);
   const h = vRiadok(null, "Hruška");
   assert.ok(h, "názov výrobku si nechal „, balenie …“: " + app.nakupItems().map(x => x.nazov).join(", "));
-  assert.ok(/^\d+ ks$/.test(cistyText(h.mnoz)), "hruška: " + cistyText(h.mnoz));
+  assert.ok(/^\d+ ks \(≈ \d+ g\)$/.test(cistyText(h.mnoz)), "hruška: " + cistyText(h.mnoz));
   const s = vRiadok(null, "Citrónová šťava");
-  assert.ok(/jedál \d+ ml/.test(cistyText(s.mnoz)), "šťava nie je v ml: " + cistyText(s.mnoz));
+  assert.ok(/^\d+ ml$/.test(cistyText(s.mnoz)), "šťava nie je v ml: " + cistyText(s.mnoz));
+});
+ok("24. 11.: paradajky v konzerve, mrazený hrášok aj kuracie krídla/prsia sú v nákupe vlastný riadok", () => {
+  const r = fakeRecept("Formy", [{ nazov: "Paradajky", mnozstvo: 300, jednotka: "g" }, { nazov: "Paradajky v konzerve", mnozstvo: 400, jednotka: "g" },
+    { nazov: "Lúpané paradajky", mnozstvo: 400, jednotka: "g" }, { nazov: "Kuracie krídla", mnozstvo: 500, jednotka: "g" },
+    { nazov: "Kuracie prsia", mnozstvo: 300, jednotka: "g" }]);
+  planujVarky([[0, "Obed", r]]);
+  const rows = app.nakupItems(), m = x => rows.filter(r => r.nazov === x)[0];
+  const par = rows.filter(r => /paradaj/i.test(r.nazov));
+  assert.strictEqual(par.length, 2, "paradajky: " + par.map(r => r.nazov + "=" + cistyText(r.mnoz)).join(", "));
+  assert.ok(m("Paradajky v konzerve") && m("Paradajky v konzerve").gramy === 800 && m("Paradajky v konzerve").odd === "Trvanlivé a konzervy", "konzerva: " + JSON.stringify(m("Paradajky v konzerve")));
+  assert.ok(m("Kuracie krídla") && m("Kuracie prsia"), "kura: " + rows.map(r => r.nazov).join(", "));
+});
+ok("#6b: 8 lístkov mäty ostane v lístkoch", () => {
+  const r = fakeRecept("Mäta", [{ nazov: "Mäta", mnozstvo: 8, jednotka: "list" }]);
+  planujVarky([[0, "Obed", r]]);
   assert.ok(/8 list/.test(cistyText(vRiadok(null, "Mäta").mnoz)) && vRiadok(null, "Mäta").gramy < 10, "8 lístkov mäty nie je " + vRiadok(null, "Mäta").gramy + " g");
 });
 ok("#7: kusy sa kupujú nahor — 1,32 ks čakanky sú 2 ks (2,0000001 ostane 2)", () => {

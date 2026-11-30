@@ -305,7 +305,7 @@ názvu. Výsledok je cachovaný.
   Obrazovka aj kopírovaný text idú z jedného `nakupZoznam` — jeho `spolu/hotovo` je JEDINÉ
   pravidlo pre počítadlo, prúžok aj 🎉 (dochucovadlá a to, čo kryje špajza, sa nerátajú).
   „📥 Kúpené do špajze“ (`kupeneDoSpajze`) presunie odškrtnuté s balením a odhadom expirácie.
-  Ručná položka má `tyzden`; riadok ukazuje hlavne balenie z regálu („1× 1 kg (treba 888 g)“).
+  Ručná položka má `tyzden`. Od 24. 11. riadok ukazuje presné množstvo, nie balenie (viď „v35 — nákup bez balení“).
 - Nedeliteľné jednotky (ks/rožok/žemľa/plátok) sa zaokrúhľujú **nahor** (`ceil`, od v32 —
   `round` kupoval 1 ks namiesto 1,32), a to až na **súčte** v nákupe, nie po receptoch.
 - Jednotky → gramy: `gZaJednotku` (jediné miesto), `gramy` a `gramyNaJed` sú navzájom inverzné.
@@ -1186,6 +1186,55 @@ diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
   („1 kus každému"), `rozdelHrniec` aj Výživa po osobách (`_vyzPomer` sa už nenásobí).
 - `pevneNesedi(di)` — osoby mimo ±10 % cieľa; bunka pevného slotu píše „🥖 celý kus každému" a „⚠ meno ±X kcal
   za deň". Kryje `test_porcie.js` (koniec) a `test_pravidla.js` D11.
+
+### v35 — nákup bez balení, formy surovín, porcie nahor (24.–25. 11. 2026)
+- **Nákup neukazuje balenia** (výslovná voľba): `nakupMnozstvo(G)` = `zobrazMnozstvo(G)` — „444 g“, „14 ks (≈ 760 g)“,
+  „292 ml“. Prepínač `#p-balenia` je zo Nastavení preč (`S.profil.balenia` ostáva len pre nevykresľovanú cenu).
+  Riadok nemá `balG`, takže odškrtnutie aj „📥 Kúpené do špajze“ zapíšu presné kúpené množstvo, nie celé balenie;
+  rast plánu po odškrtnutí = „dokúpiť +X“. `nakupBalenie`/`cenaTyzdna("balenia")` ďalej slúžia generátoru a
+  `jeZakladnaVec` (dochucovadlo = < 10 % balenia).
+- **Riadok sa delí podľa FORMY suroviny** (`nakupForma(nazov,p)`, `NAKUP_FORMY`, `NAKUP_KUSY`): kľúč riadku je
+  `kanon|forma` (napr. `paradajk|konzerva`, `kura|krid`). Formy: konzerva, mrazené, sušené, údené, mleté, pyré,
+  šťava (nie „šťava z citróna“ ani „vo vlastnej šťave“), nakladané; mäso aj kus (prsia, stehná, krídla, rebrá…).
+  Forma, ktorú nesie kľúč potraviny, sa nepridá; korenie sa podľa mleté/sušené nedelí. Konzerva → oddelenie
+  „Trvanlivé a konzervy“, mrazené → „Mrazené“. Výživa a párovanie sa NEMENIA — len nákup. Kto hľadá riadok
+  v `nakupPolozky().grp` podľa kľúča potraviny, musí rátať aj s `kľúč|forma` (vzor `test_pravidla.js` D6).
+- Kusy synonyma (`kanon`) sa prepočítajú na kusy kanonu cez gramy, keď kanon má `g_za_ks ≥ 50` (vajíčka + vajcia
+  = „5 ks“, nie „275 g“); menšie kusy (jahody, plátky chleba) idú v gramoch.
+- **31 kúpených výrobkov „… balenie“ má `kanon`** na čerstvú potravinu s rovnakým menom (jablko, banán, jahody,
+  žemľa, vlašské orechy…) — v nákupe bol „Jablko“ dvakrát. Generátor `kanon` nepoužíva.
+- **`porcieSlotBlok` zaokrúhľuje nahor s toleranciou 0,25** (`ceil(x − 0,25)`, bolo `round`). `round` navaril 1 porciu
+  na 1,45 potrebnej — stravník mimo domu dostal o 30 % jedla menej. Platí pre nákup, detail, plán varenia aj
+  rozdelenie hrnca (jeden zdroj). Namerané (5 profilov × 4 seedy × 2 týž.): nákup / presná potreba 0,99–1,09, žiadne manko.
+- **👨‍🍳 Variť naraz** (`otvorVarenieNaraz`, menu Plánu „Varenie“ aj „⋯ Viac“ na Domove): okno s jedlami z plánu na
+  dnes a zajtra (aj cez hranicu týždňa — `_narazKandidati` dočasne prepína `S.viewOd`, kandidát si nesie `vp`), jedlo
+  bloku sa varí na celý blok (porcie z `varenieBloku`). **`prelozKroky(it)`** prekladá kroky: `krokInfo(t)` = krok
+  s čakaním (pečie/dusí/varí/kysne/marinuje/chladne a ≥ 8 min podľa `parseCasSek`) beží na pozadí, medzitým ide
+  aktívny krok iného jedla; jeden kuchár, rúra a sporák bez limitu (rôzne teploty v rúre sa neriešia); prednosť
+  má jedlo s najdlhším zvyškom; poradie krokov v recepte ostáva. `_varitNaraz` je spoločné aj pre „Variť celý blok“.
+  `cookZdroje[i][3]` = „⏳ Medzitým beží / Počkaj“ (kreslí sa pod krok); časovač kroku sa číta z `z[2]`, nie z celého
+  textu. `_cookJedla` = jedinečné jedlá (bolo: prechody → „jedlo 1/10“). Kryje `test_ux.js` („varenie naraz“).
+- **Vegetarián mimo domu:** `vegPodiel(di,slot)` = podiel vegetariánov z tých, čo sú v slote DOMA, cez dni bloku
+  (sám vegetarián = 1 → celé bez mäsa). Volajúci ho posielajú do `ingrediencieNaNakup(r,vp)` / `vegNahradaText(r,vp)`
+  (nákup, detail cez `_vpDetail()`, Priprav si, bunka, plán varenia). Do 25. 11. nákup ubral mäso a kúpil tofu
+  vegetariánke, ktorá obeduje v práci.
+- **Špajza:** odpis nemaže nulovú zásobu s minimom; `chybaDoMinima` ráta všetky platné zásoby tej istej potraviny
+  a jednotky; `pridajDoSpajze` doplní aj prázdnu zásobu s minimom (s novou expiráciou); cache `dueSkore` má kľúč
+  z obsahu špajze (id:množstvo:expirácia); varenie bloku odpisuje aj prílohy a ukáže jeden toast (`odpisRecept(…,tichy)`).
+- **Id vlastného receptu:** `normalizujStav` dvíha `spSid` nad `moj-N` aj `mN`; `ulozNovyRecept` overí, že id je voľné
+  (spSid sa synchronizuje, vlastné recepty nie — nový recept prepísal starý).
+- Import: „1 a 1/2 hrnčeka“, „2 a pol dl“; časovač: „1 a pol hodiny“, „hodinu a pol“ = 90 min; JSON-LD s holým
+  zalomením riadku v reťazci sa skúsi znova s riadiacimi znakmi ako medzerou.
+- **Σ dňa = hlavný stravník** (`sumaDnaHlavny`, `cielDnaHlavny`): Plán (`tr.suma`, karta bloku, hlavička dňa) aj Domov
+  („Čo dnes ješ“) vynechajú slot, v ktorom hlavný nie je doma, a cieľ berú jeho `podielOsoby` — to isté ako Výživa
+  pre prvú osobu. Otvorené: hlavný stravník-vegetarián (Plán ráta mäsovú verziu, Výživa `vyzivaPreVeg`, rozdiel ~2 %).
+- Plán varenia píše porcie ako detail (`porZobraz`, bez % veľkosti porcie). `červená paprika` a `paprik` majú `kanon` `paprika`.
+- `test_pravidla` D9 vynecháva dni s pevnou porciou (kryje ich D11); E2E `04-plan` mení veľkosť porcie na prvom
+  škálovateľnom slote (pevná porcia ručnú veľkosť zámerne ignoruje — test bol náhodný).
+- `potraviny.json`: hustota sypkých (múka 0,55, cukor 0,85, ryža 0,85, strúhanka 0,45, strukoviny 0,8, kuskus,
+  quinoa, parmezán…) — „875 ml múky“ bolo 875 g. Petržlenová vňať `g_za_ks` 30 (zväzok).
+- Hľadanie: prázdny výsledok navrhne slovo (`navrhHladania`: dopyt sa skracuje odzadu na ≥ 4 znaky, najčastejšie
+  celé slovo s tým začiatkom, s diakritikou z textu receptu) — „slanináda“ → „Možno si myslel: slanina (181)“.
 
 ## Stav a otvorené veci (4. 10. 2026)
 Všetkých 10 testovacích sád je zelených (**377 kontrol**), `test_regresie.js` hlási **0 otvorených

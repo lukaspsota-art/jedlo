@@ -18,7 +18,7 @@ const stav = () => ({ viewOd: PON, hranice: [true, false, true, false, false, tr
       pomery.push(d.pomer);
       (d.top || []).forEach(t => { vinniki[t.nazov] = (vinniki[t.nazov] || 0) + 1; });
       const rows = app.nakupItems();
-      rows.forEach(r => { const g = r.mnozstvo || 0; if (r.jednotka === "g" && g >= 2000) drahe.push(`${r.nazov} ${Math.round(g)} g`); });
+      rows.forEach(r => { const g = r.gramy || 0; if (g >= 2000) drahe.push(`${r.nazov} ${Math.round(g)} g`); }); // riadok nesie `gramy` (mnozstvo/jednotka už neexistujú)
     }
   }
   const nad = (p) => pomery.filter(x => Math.abs(x - 1) > p).length;

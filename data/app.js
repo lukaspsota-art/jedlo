@@ -244,7 +244,12 @@ function normalizujStav(o){
   // a jedinečné číslo; iné id dostane nové číslo a zásoba sa NEzahodí.
   { const ids=new Set(); let max=0; s.spajza.forEach(x=>{ if(sediTyp(x.id,"n")) max=Math.max(max,x.id); });
     s.spajza.forEach(x=>{ if(!sediTyp(x.id,"n")||ids.has(x.id)) x.id=++max; ids.add(x.id); });
-    if(s.spajza.length && !(s.spSid>max)) s.spSid=max+1; }
+    // 25. 11.: spSid čísluje aj vlastné recepty („moj-N“) a ručné položky („mN“). spSid sa synchronizuje, vlastné
+    // recepty nie — nižšie číslo z iného zariadenia dalo novému receptu id existujúceho a starý zmizol z plánu.
+    const cislo=(v,re)=>{ const m=re.exec(String(v||"")); return m?+m[1]:0; };
+    (Array.isArray(s.mojeRecepty)?s.mojeRecepty:[]).forEach(r=>{ max=Math.max(max,cislo(r&&r.id,/^moj-(\d+)$/)); });
+    (Array.isArray(s.nakupManual)?s.nakupManual:[]).forEach(m=>{ max=Math.max(max,cislo(m&&m.id,/^m(\d+)$/)); });
+    if(max>0 && !(s.spSid>max)) s.spSid=max+1; }
   s.mojeRecepty=s.mojeRecepty.map(normVlastnyRecept).filter(Boolean);
   if(!sediTyp(s.profil.stravnici,"ao")) delete s.profil.stravnici;
   // v34: stravník prichádza aj zo zálohy a synchronizácie — kcal ide do HTML a do prepočtu porcií
@@ -1135,12 +1140,29 @@ function renderGrid(){
 function prepniVyrobky(){ aktVyrobky=!aktVyrobky; renderGrid(); }
 // Prázdny výsledok: rada + skutočné <button> (odkaz bez href klávesnica preskočila) a priznanie,
 // že zhody sú vo vypnutých zdrojoch alebo medzi skrytými — inak to vyzerá, že recept neexistuje.
+// 25. 11. (používateľ): „slanináda“ nenašla nič a nič neporadila. Slovo, ktoré nesedí, sa skracuje odzadu
+// (najmenej na 4 znaky), kým nejaký recept nesedí; navrhne sa najčastejšie celé slovo s tým začiatkom
+// („slanin“ → „slanina“). Len jedno slovo bez „bez/-“ — pri viacslovnom dopyte by návrh menil zmysel.
+function navrhHladania(q){ if(!q || /\s|^-/.test(q.trim())) return null; const t=_slova(q).join("");
+  for(let n=t.length-1;n>=4;n--){ const z=t.slice(0,n), cnt=new Map(); let hit=0;
+    RECEPTY.forEach(r=>{ const h=hladaHay(r); let ok=false;
+      [h[0],h[2]].forEach(sl=>sl.forEach(w=>{ if(w.startsWith(z)){ ok=true; cnt.set(w,(cnt.get(w)||0)+1); } })); if(ok) hit++; });
+    if(!hit) continue;
+    const slovo=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0][0];
+    const pocet=RECEPTY.filter(r=>prejdeProfil(r)&&hladaSedi(r,slovo)).length;
+    if(!pocet) return null;
+    // hay je bez diakritiky — na ukážku sa vráti tvar z textu receptu („cicerova“ → „cícerová“)
+    let pekne=slovo; RECEPTY.some(r=>[r.nazov].concat((r.ingrediencie||[]).map(i=>i.nazov)).some(s=>String(s||"").toLowerCase().split(/[^\p{L}]+/u).some(w=>{ if(bezDia(w)===slovo){ pekne=w; return true; } return false; })));
+    return {slovo:pekne,n:pocet}; }
+  return null; }
+function hladajNavrh(s){ const h=document.getElementById("hladaj"); if(!h) return; h.value=s; renderGrid(); }
 function prazdnyHTML(q){ let h='<p>Nič sa nenašlo'+(q?' pre „'+escHtml(document.getElementById("hladaj").value.trim())+'“':'')+'.</p>';
   if(q){ const off=zdrojeOffAktivne(); let vZdr=0,vSkr=0;
     RECEPTY.forEach(r=>{ if(!hladaSedi(r,q)) return; if(S.skryte[r.id]) vSkr++; else if(!jeVyrobok(r) && off.has(zdrojRodina(r))) vZdr++; });
     const kolko=n=>sklon(n,"recept je","recepty sú","receptov je");
     if(vZdr) h+='<p>'+kolko(vZdr)+' vo vypnutých zdrojoch — <button class="lnk" onclick="prepni(\'nastavenia\')">Nastavenia → 📚 Zdroje receptov</button></p>';
     if(vSkr) h+='<p>'+kolko(vSkr)+' medzi skrytými (Filtre a radenie → 🚫 Skryté).</p>';
+    const nv=navrhHladania(q); if(nv) h+='<p>Možno si myslel: <button class="lnk" data-q="'+escHtml(nv.slovo)+'" onclick="hladajNavrh(this.dataset.q)">'+escHtml(nv.slovo)+'</button> ('+sklon(nv.n,"recept","recepty","receptov")+')</p>';
     h+='<p class="info">Skús menej slov alebo základný tvar (kura, ryža). Surovinu vylúčiš: „kura bez ryže“.</p>'; }
   return h+'<button class="btn" onclick="zrusFiltre()">Zrušiť filtre</button>'; }
 // A9 (výkon): mriežka vykresľovala všetkých 1956 receptov naraz (28 000 DOM uzlov, ~130–300 ms).
@@ -1365,7 +1387,8 @@ function ulozNovyRecept(id){ const nazov=(document.getElementById("nr-nazov").va
   // úprava: ten istý objekt je v S.mojeRecepty aj v RECEPTY; cache podľa id (hľadanie, mäso, báza) by ostala stará
   if(stary){ Object.assign(stary,pol); _mDiety().delete(stary); _hayCache.delete(id); _memoMaso.delete(id); _memoBaza.delete(id);
     [_memoCerv,_memoCit,_memoDia,_memoRyba].forEach(m=>m.delete(id)); _memoPrilDruh.delete(id); _memoPrilDruh.delete(id+"|d"); }
-  else { const r=Object.assign({id:"moj-"+(S.spSid++)},pol,{popis:"",tagy:["vlastný"],_moj:true},_nrZdroj||{}); S.mojeRecepty.push(r); RECEPTY.push(r); id=r.id; }
+  else { let nid; do nid="moj-"+(S.spSid++); while(receptById(nid)); // poistka: id nesmie patriť inému receptu
+    const r=Object.assign({id:nid},pol,{popis:"",tagy:["vlastný"],_moj:true},_nrZdroj||{}); S.mojeRecepty.push(r); RECEPTY.push(r); id=r.id; }
   zabudniVyzivu(); naplnKuchyne(); save(); zavriPick(); renderChips(); renderGrid(); otvor(id,stary?_poslednyCtx:undefined); }
 // ── Import receptu (8. 10. 2026) ──────────────────────────────────────────────────────────
 // Bez servera a bez knižnice: štruktúrovaný recept schema.org (JSON-LD, má ho väčšina receptových
@@ -1436,6 +1459,8 @@ function _impNominativ(n,mnoz){ const w=String(n).trim().split(/\s+/); if(!w[0])
 function _impZhoda(t){ const w=t.split(" "); if(w.length<2 || !/(o|e|ie|um)$/i.test(w[w.length-1])) return t;
   return w.map((x,i)=>i<w.length-1?x.replace(/ý$/,"é").replace(/(\p{L}{3})í$/u,"$1ie"):x).join(" "); }
 function parseIngRiadok(s){ s=String(s||"").replace(/\s+/g," ").replace(/^[-•*·▢☐\s]+/,"").trim(); if(!s) return null;
+  // 25. 11.: „1 a 1/2 hrnčeka“, „2 a pol dl“ → „1,5 …“ (dovtedy názov „A 1/2 hrnčeka mlieko“, 1 ks)
+  s=s.replace(/^(\d+)\s+a\s+(?:1\/2|½|pol)(?=\s)/i,"$1,5");
   let poz="", gZatv=null;
   s=s.replace(/\((\d+(?:[.,]\d+)?)\s*(g|ml|kg|l)\)/i,(_,n,u)=>{ const x=parseFloat(n.replace(",",".")); gZatv={n:/k|^l$/i.test(u)?x*1000:x,u:/m?l$/i.test(u)?"ml":"g"}; return ""; }).replace(/\s+/g," ").trim();
   s=s.replace(/^(špetk\p{L}*|štipk\p{L}*)\s+/iu,"1 štipka "); // „špetka soli"
@@ -1486,7 +1511,8 @@ function _impTxt(s){ const ent=x=>x.replace(/&amp;/g,"&").replace(/&nbsp;/g," ")
 function parseReceptImport(text,url){ text=String(text||"").trim(); if(!text) return null;
   const lds=[]; text.replace(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi,(_,j)=>{ lds.push(j); return ""; });
   if(/^[\[{]/.test(text)) lds.push(text);
-  for(const j of lds){ let o; try{ o=JSON.parse(j.trim()); }catch(e){ continue; } const r=_impNajdiRecept(o); if(!r) continue;
+  // weby vkladajú do reťazcov holé zalomenie riadku (neplatný JSON) — druhý pokus s riadiacimi znakmi ako medzerou
+  for(const j of lds){ let o; try{ o=JSON.parse(j.trim()); }catch(e){ try{ o=JSON.parse(j.trim().replace(/[\u0000-\u001f]+/g," ")); }catch(e2){ continue; } } const r=_impNajdiRecept(o); if(!r) continue;
     const y=String([].concat(r.recipeYield||"")[0]||"").match(/\d+/);
     const kat=bezDia([].concat(r.recipeCategory||"").join(" ")+" "+(r.name||"")), kk=_IMP_KAT.find(([re])=>re.test(kat));
     const autor=[].concat(r.author||r.publisher||[])[0];
@@ -1599,7 +1625,7 @@ function otvor(id, ctx){
         return `<p class="info" id="detail-dia" style="margin:4px 0 0">🩺 Sacharidy ≈ <b>${g} g</b> na porciu${aktPrilohy.length?" aj s prílohou":""} ${vv.sporne?" — odhad, suroviny receptu nesedia s jeho kalóriami":"(≈ "+fmt(Math.round(g/10*2)/2)+" SJ)"}${nevhodneDiabetu(r)?' — <span style="color:var(--signal)">pri diabete nevhodné ('+escHtml(dovodDiabetu(r))+')</span>':""}.</p>`; })():""}
       <div id="nutri-spolu" class="info" style="margin:-2px 0 6px"></div><p class="info" id="na-tanier" style="margin:0 0 6px"></p>
       ${detailMeta}
-      <h3 class="sekcia">Ingrediencie</h3><table class="ing"><tbody id="ing-body"></tbody></table>${vegNahradaText(r)?`<p class="info veg-nahrada">${escHtml(vegNahradaText(r))}. Nákup s tým už počíta.</p>`:""}
+      <h3 class="sekcia">Ingrediencie</h3><table class="ing"><tbody id="ing-body"></tbody></table>${vegNahradaText(r,_vpDetail())?`<p class="info veg-nahrada">${escHtml(vegNahradaText(r,_vpDetail()))}. Nákup s tým už počíta.</p>`:""}
       <div id="subst-box"></div>
       <h3 class="sekcia">Postup</h3><ol class="postup" id="postup-ol"></ol>
       ${r.tipy?`<div class="tipy">💡 <b>Tip:</b> ${escHtml(r.tipy)}</div>`:""}
@@ -1647,7 +1673,7 @@ function _ingRiadok(i,fPocet){
 }
 function renderIng(){
   const r=aktualny; const fPocet=r.porcie?(aktPorcie/r.porcie):1; let rows="";
-  ingrediencieNaNakup(r).forEach(i=>{ rows+=_ingRiadok(i,fPocet); }); // kolo 4 (kuchár): pri vegetariánovi mäso × podiel + tofu/cícer, ako nákup
+  ingrediencieNaNakup(r,_vpDetail()).forEach(i=>{ rows+=_ingRiadok(i,fPocet); }); // kolo 4 (kuchár): pri vegetariánovi mäso × podiel + tofu/cícer, ako nákup
   aktPrilohy.forEach(p=>{ const fp=aktPorcie/(p.porcie||1); const vk=vyzivaReceptu(p);
     rows+=`<tr class="ing-prf"><th colspan="2" scope="colgroup">+ ${escHtml(p.nazov)}${vk.kcal>5?` <span class="pozn">· ${Math.round(vk.kcal*aktPorcie*aktVelkost)} kcal spolu</span>`:""}</th></tr>`;
     (p.ingrediencie||[]).forEach(i=>{ rows+=_ingRiadok(i,fp); }); });
@@ -1692,7 +1718,7 @@ function renderIng(){
 // takže množstvo sa ukázalo pri 42 % zmienok. Pri prídavnom mene vpredu („Hladká múka") rozhoduje podstatné meno.
 function _krokSlovo(nazov){ const w=String(nazov).trim().split(/\s+/), p=w[0]||""; return _slova(/([áéýí]|ie)$/i.test(p)&&w.length>1?w[w.length-1]:p)[0]||""; }
 function krokHint(text,fPocet,fVelkost,zdroj){ const h=bezDia(text), sl=_slova(text); const found=[];
-  ingrediencieNaNakup(zdroj||aktualny).forEach(i=>{ if(i.mnozstvo==null)return; const nm=bezDia(i.nazov); const prve=nm.split(" ")[0], ks=_krokSlovo(i.nazov);
+  ingrediencieNaNakup(zdroj||aktualny,_vpDetail()).forEach(i=>{ if(i.mnozstvo==null)return; const nm=bezDia(i.nazov); const prve=nm.split(" ")[0], ks=_krokSlovo(i.nazov);
     const cele=w=>new RegExp("(^|[^a-z0-9])"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+(w.length<=4?"([^a-z0-9]|$)":"")).test(h);
     if(nm.length>2 && (cele(nm)||(prve.length>3&&cele(prve))||(ks.length>3&&_tvarVSlovach(sl,ks)))) found.push(escHtml(i.nazov+" "+prevodJednotka(skalovanaHodnota(i.mnozstvo,i.jednotka,fPocet,fVelkost),i.jednotka||"",true))); });
   return found.length? ` <span class="krok-mn">▸ ${found.join(" · ")}</span>`:""; }
@@ -2059,7 +2085,7 @@ let cookZdroje=[];
 // oddelenia. Kolo 3: pri varení bloku to bol odsek s 25–31 položkami („Soľ · Soľ 1 ČL", kuracie 840 g + 1000 g).
 let cookPrip=[], cookPripPozor="", cookPripHotovo=new Set(), _varenieOdpis=null;
 function pripravZoznam(z){ const m=new Map(), por=poradieOddeleni();
-  z.forEach(([r,fp,fv])=>ingrediencieNaNakup(r).forEach(i=>{ const p=najdiPotravinu(i.nazov), k=p?kanonKluc(p.kluc):bezDia(i.nazov);
+  z.forEach(([r,fp,fv,vp])=>ingrediencieNaNakup(r,vp!=null?vp:_vpDetail()).forEach(i=>{ const p=najdiPotravinu(i.nazov), k=p?kanonKluc(p.kluc):bezDia(i.nazov);
     let x=m.get(k); if(!x){ x={nazov:i.nazov,q:{},odd:p?p.oddelenie:"",p}; m.set(k,x); }
     if(i.mnozstvo!=null){ const j=i.jednotka||""; x.q[j]=(x.q[j]||0)+skalovanaHodnota(i.mnozstvo,i.jednotka,fp,fv||1); } }));
   m.forEach(x=>{ const ciel=x.q.g!=null?"g":x.q.ml!=null?"ml":null; // kolo 13 (kuchár): „Cibuľa — 335 g + 1 ks" → „Cibuľa — 485 g"
@@ -2102,6 +2128,8 @@ const _CAS_VZORY=[[new RegExp(_CAS_R+"(?:hod\\w*|h)\\b(?:\\s*(?:a\\s*)?(\\d+)\\s
   [/pol\s*hodin/,()=>1800],[new RegExp(_CAS_R+"min"),x=>parseFloat(x[1].replace(",","."))*60],[new RegExp(_CAS_R+"sek"),x=>parseInt(x[1])]];
 const _CAS_SLOVA={jednu:1,jeden:1,dve:2,dva:2,tri:3,styri:4,pat:5,sest:6,sedem:7,osem:8,devat:9,desat:10,patnast:15,dvadsat:20,tridsat:30,styridsat:40,patdesiat:50};
 function parseCasSek(t){ let s=bezDia(t).replace(/(\d)\s*½/g,"$1,5").replace(/½/g,"0,5").replace(/(\d+)\s*a\s*1\/2/g,(m,n)=>n+",5")
+    // 25. 11.: „1 a pol hodiny“ = 1,5 h, „hodinu a pol“ = 1,5 h (dovtedy 30 a 60 min)
+    .replace(/(\d+)\s+a\s+pol\b/g,"$1,5").replace(/\bhodin(u|ku)\s+a\s+pol\b/g,"1,5 hodiny")
     .replace(/\b(jednu|jeden|dve|dva|tri|styri|pat|sest|sedem|osem|devat|desat|patnast|dvadsat|tridsat|styridsat|patdesiat)\s+(min|hod)/g,(m,w,u)=>_CAS_SLOVA[w]+" "+u)
     .replace(/(^|[^\d\s])\s*\bhodinu\b/g,"$1 1 hodinu");
   const kand=_CAS_VZORY.map(([re,f])=>{ const x=s.match(re); return x?{i:x.index,sek:Math.round(f(x))}:null; }).filter(Boolean).sort((a,b)=>a.i-b.i);
@@ -2109,14 +2137,16 @@ function parseCasSek(t){ let s=bezDia(t).replace(/(\d)\s*½/g,"$1,5").replace(/�
 function formatCas(x){ const h=Math.floor(x/3600), m=Math.floor(x/60)%60, s=x%60, d=n=>(n<10?"0":"")+n;
   return h?h+":"+d(m)+":"+d(s):d(Math.floor(x/60))+":"+d(s); } // kolo 6: 2 h = „2:00:00", nie „120:00"
 // Kolo 6 (ovládanie): varenie bloku má 14–20 krokov — názov jedla nad krokom skočí na začiatok ďalšieho jedla.
-function _cookJedla(){ const out=[]; cookZdroje.forEach((z,i)=>{ if(Array.isArray(z)&&z[2]&&(!out.length||out[out.length-1].r!==z[0])) out.push({r:z[0],i}); }); return out; }
-function skokJedlo(){ const J=_cookJedla(); if(J.length<2) return; const z=cookZdroje[cookKrok];
-  const ix=J.findIndex((x,k)=>x.r===(z&&z[0])&&cookKrok>=x.i&&(k===J.length-1||cookKrok<J[k+1].i)); const ciel=J[(ix+1)%J.length].i;
+// Jedinečné jedlá v poradí prvého kroku. Pri „Variť naraz“ sa kroky jedál striedajú — počítadlo „jedlo 1/10“
+// rátalo prechody, nie jedlá (25. 11.). Skok = najbližší ďalší krok INÉHO jedla (pri bloku po sebe = začiatok ďalšieho).
+function _cookJedla(){ const out=[]; cookZdroje.forEach((z,i)=>{ if(Array.isArray(z)&&z[2]&&!out.some(x=>x.r===z[0])) out.push({r:z[0],i}); }); return out; }
+function skokJedlo(){ const J=_cookJedla(); if(J.length<2) return; const z=cookZdroje[cookKrok], r=z&&z[0];
+  let ciel=cookZdroje.findIndex((q,i)=>i>cookKrok&&Array.isArray(q)&&q[2]&&q[0]!==r); if(ciel<0) ciel=J[0].r===r?J[1].i:J[0].i;
   krok(ciel-cookKrok); const b=document.querySelector("#cook-step .cook-jedlo"); if(b) b.focus({preventScroll:true}); }
 function ukazKrok(){ const t=cookKroky[cookKrok]||"";
   const z=cookZdroje[cookKrok], mn=document.getElementById("cook-mn"), st=document.getElementById("cook-step");
-  if(Array.isArray(z)&&z[2]){ const J=_cookJedla(), ix=J.findIndex((x,k)=>x.r===z[0]&&cookKrok>=x.i&&(k===J.length-1||cookKrok<J[k+1].i));
-    st.innerHTML='<span>'+(J.length>1?'<button type="button" class="cook-jedlo" onclick="skokJedlo()" aria-label="'+escHtml(z[0].nazov)+' — jedlo '+(ix+1)+' z '+J.length+', skočiť na ďalšie">'+escHtml(z[0].nazov)+' <small>· jedlo '+(ix+1)+'/'+J.length+' ▸</small></button>':'<span class="cook-jedlo">'+escHtml(z[0].nazov)+'</span>')+(cookKrok+1)+". "+escHtml(z[2])+'</span>'; } // jeden flex potomok — .step je flex
+  if(Array.isArray(z)&&z[2]){ const J=_cookJedla(), ix=J.findIndex(x=>x.r===z[0]);
+    st.innerHTML='<span>'+(J.length>1?'<button type="button" class="cook-jedlo" onclick="skokJedlo()" aria-label="'+escHtml(z[0].nazov)+' — jedlo '+(ix+1)+' z '+J.length+', skočiť na ďalšie">'+escHtml(z[0].nazov)+' <small>· jedlo '+(ix+1)+'/'+J.length+' ▸</small></button>':'<span class="cook-jedlo">'+escHtml(z[0].nazov)+'</span>')+(cookKrok+1)+". "+escHtml(z[2])+(z[3]?'<br><small class="cook-bezi">'+escHtml(z[3])+'</small>':'')+'</span>'; } // jeden flex potomok — .step je flex; z[3] = „⏳ medzitým beží“ pri varení naraz
   else st.textContent=(cookKrok+1)+". "+t;
   if(mn) mn.innerHTML=z==="prip"?(cookPripPozor?'<p class="krok-mn">'+escHtml(cookPripPozor)+'</p>':'')+'<ul class="prip-zoz">'+cookPrip.map((x,i)=>'<li'+(cookPripHotovo.has(i)?' class="hot"':'')+'><label><input type="checkbox"'+(cookPripHotovo.has(i)?" checked":"")+' onchange="prepniPrip('+i+',this)"> '+escHtml(x)+'</label></li>').join("")+'</ul>'
     :z?krokHint(z[2]||t,z[1],z[2]?1:aktVelkost,z[0]):"";
@@ -2125,7 +2155,7 @@ function ukazKrok(){ const t=cookKroky[cookKrok]||"";
   if(kr){ const zac=new Set(_cookJedla().slice(1).map(x=>x.i)); kr.innerHTML=cookKroky.map((_,i)=>`<i class="${i<cookKrok?"hot":(i===cookKrok?"tu":"")}${zac.has(i)?" nove-jedlo":""}"></i>`).join(""); }
   // posledný krok: tlačidlo hovorí, čo sa stane (zápis do histórie), nie „Ďalej" do prázdna
   const dal=document.getElementById("cook-dalej"); if(dal) dal.textContent=cookKrok>=cookKroky.length-1?"✓ Hotovo":"Ďalej →";
-  const sek=parseCasSek(t); const ab=document.getElementById("cook-add-timer");
+  const sek=parseCasSek(Array.isArray(z)&&z[2]?z[2]:t); const ab=document.getElementById("cook-add-timer"); // čas z kroku receptu, nie z „⏳ počkaj ~8 min“ okolo neho
   if(sek&&sek<=3*3600){ ab.style.display="inline-block"; ab.textContent="➕ "+formatCas(sek)+" časovač"; ab.setAttribute("aria-label","Pridať časovač na "+formatCas(sek)); ab.dataset.sek=sek; } else ab.style.display="none";
   if(cookAuto) citajKrok();
 }
@@ -2171,7 +2201,10 @@ async function krok(d){ if(d>0 && cookKrok===cookKroky.length-1 && cookBlokIds.l
     ids.forEach(oznacUvarene); cookRecept=null; cookBlokIds=[]; zavriCook(true);
     const rs=ids.map(id=>komponent(id)).filter(r=>r&&!r._priloha);
     if(rs.length && S.spajza.length && await confirmModal("Uvarené! "+sklon(rs.length,"jedlo je zapísané","jedlá sú zapísané","jedál je zapísaných")+" v histórii varenia. Odpísať suroviny zo špajze?","Odpísať zo špajze")){
-      const vb=_varenieOdpis||{}; rs.forEach(r=>odpisRecept(r,vb[r.id]&&vb[r.id].porcie,vb[r.id]&&vb[r.id].velkost)); }
+      // 25. 11.: odpisujú sa aj prílohy (ryža, cestoviny…) a toast je jeden za celý blok
+      const vb=_varenieOdpis||{}; let zm=0, nv=0;
+      (_varenieOdpis?Object.keys(vb):ids).map(id=>[id,komponent(id)]).filter(([,r])=>r).forEach(([id,r])=>{ /* vb má aj prílohy, ids nie */ const o=odpisRecept(r,vb[id]&&vb[id].porcie,vb[id]&&vb[id].velkost,true)||{}; zm+=o.zmen||0; nv+=o.neviem||0; });
+      toast(zm?("Odpísané zo špajze: "+sklon(zm,"surovina","suroviny","surovín")+"."+(nv?" ("+sklon(nv,"sa nedala","sa nedali","sa nedalo")+" previesť)":"")):"V špajzi sa nenašla žiadna surovina z bloku."); }
     else toast("✅ "+titul.replace(/^\s*[A-C]\s*/,"").replace(/^Varenie bloku/,"Blok")+" — uvarené a zapísané v histórii.");
     vibruj(USPECH); const neohod=rs.filter(r=>!S.hodn[r.id]).map(r=>r.id); if(neohod.length) setTimeout(()=>akoChutilo(neohod),400);
     return; }
@@ -2391,6 +2424,13 @@ function pridajNapojForm(){ const v=id=>{ const e=document.getElementById(id); r
 function zmazNapoj(i){ if(!S.napoje[i])return; const zal=S.napoje.slice(); S.napoje.splice(i,1); save(); renderVyziva();
   toast("Záznam zmazaný.",{text:"↩ Späť",fn:()=>{ S.napoje=zal; save(); renderVyziva(); }}); }
 function cielDna(di){ return Math.round((S.profil.kcal||0)*podielDna(di)); }
+// Σ dňa v Pláne = čo zje HLAVNÝ stravník (porcia × pf), bez slotov, v ktorých nie je doma; cieľ jeho podielom dňa —
+// to isté, čo Výživa ukáže pre prvú osobu. Do 25. 11. sa pri „Ja obedujem v práci“ rátal aj obed (2022 / 2000
+// v Pláne, 1242 / 1471 vo Výžive). Doska večer (v35) ide do súčtu len v deň s jedlom.
+function sumaDnaHlavny(di){ const p=stravniciList()[0]; let sum=0;
+  slotyDna(di).forEach(sl=>{ if(p&&!jeDomaVSlote(p,di,sl)) return; const f=pf(di,sl); slotIds(di,sl).forEach(cid=>{ const r=komponent(cid); if(r) sum+=kcalPorcia(r)*f; }); });
+  sum=Math.round(sum); return sum?sum+doskaPlan(di):0; }
+function cielDnaHlavny(di){ const p=stravniciList()[0]; return p?Math.round((S.profil.kcal||0)*podielOsoby(p,di)):cielDna(di); }
 // % veľkosti porcie (rescaleDen) už nesie kcal-korekciu, preto sa ním delí — inak by pôsobila 2×
 // (v pocetPorcii aj v pf). B9: delí sa vo VŠETKÝCH vetvách, aj pri ručnom počte ľudí —
 // predtým „4 ľudia × 80 %" navarilo 3,2 porcie pre 4 ľudí.
@@ -2436,7 +2476,9 @@ function varenieBloku(dni){ const out=[], m={};
   out.forEach(x=>{ x.porZobraz=x.sloty.length>1?x.por/(pf(x.d0,x.sl0)||1):x.porN; }); // = aktPorcie v detaile z plánu
   return out; }
 function porcieSlotBlok(di,slot,cid){ const dni=denyBloku(di).filter(d=>slotyDna(d).includes(slot) && (cid==null||slotIds(d,slot).includes(cid)));
-  return Math.max(1,Math.round((dni.length?dni:[di]).reduce((a,d)=>a+porcieSlot(d,slot),0))); }
+  // 25. 11.: Math.round varil 1 porciu na 1,45 potrebnej (jeden stravník mimo domu → o 30 % jedla menej).
+  // Nahor s toleranciou 0,25: manko najviac štvrť porcie, prebytok najviac tri štvrte.
+  return Math.max(1,Math.ceil((dni.length?dni:[di]).reduce((a,d)=>a+porcieSlot(d,slot),0)-0.25)); }
 function jeSendvic(r){ const b=ranajkyBaza(r); if(["tortilla","bageta","toast","rožok","bagel"].includes(b))return true; const t=(r.tagy||[]).join(" ").toLowerCase(); return t.includes("wrap")||t.includes("sendvič")||t.includes("sendvic"); }
 // Faktor veľkosti porcie (0,85–1,15) sa v bunke plánu MUSÍ pomenovať. Holé „110 %" vedľa kcal
 // nikto nevysvetlí a jediné vysvetlenie bolo v title, teda na telefóne nedosiahnuteľné.
@@ -2760,7 +2802,7 @@ function planBunka(di,slot,menovka){
     // porcií (⋯ viac → 👥) sa dovtedy nikde neukázal — teraz je v tom istom riadku.
     const pp=(S.slotPpl[datumPre(di)]||{})[slot];
     const porc=pp>0?` · 👥 ${sklon(pp,"porcia","porcie","porcií")}`:"";
-    const vn=vegNahradaText(komponent(ids[0])), k0=komponent(ids[0]);
+    const vn=vegNahradaText(komponent(ids[0]),vegPodiel(di,slot)), k0=komponent(ids[0]);
     const nesedi=k0&&!k0._priloha&&!k0._left&&!vhodnyPrePlan(k0)?'<span class="pc-veg" role="note" style="color:var(--signal)">⚠ '+escHtml(dovodNevhodne(k0))+' — vymeň 🎲</span>':"";
     const mini=(k0&&!k0._priloha)?`<span class="${thumbTrieda(k0)} th-mini" aria-hidden="true">${thumbHTML(k0,true)}</span>`:"";
     const mm=mimoMena(di,slot), stl=stravniciList(), prit=mm.length&&stl[0]&&!jeDomaVSlote(stl[0],di,slot)?stl.find(p=>jeDomaVSlote(p,di,slot)):null;
@@ -2815,15 +2857,14 @@ function renderPlan(){
   const ciel=parseInt(S.profil.kcal)||0;
   let denSum=0, denSt=null; // súčet zobrazeného dňa pre #plan-den-hlava (rátame ho raz, tu)
   h+='<tr class="suma"><td>Σ kcal/deň</td>';
-  DNI.forEach((d,di)=>{ let sum=0; slotyDna(di).forEach(sl=>{ const f=pf(di,sl); slotIds(di,sl).forEach(cid=>{const r=komponent(cid); if(r)sum+=kcalPorcia(r)*f;}); }); sum=Math.round(sum);
-    const dsk=sum?doskaPlan(di):0; sum+=dsk; // v35: doska večer ide do súčtu dňa
-    const cd=cielDna(di); // v34: deň s jedlom mimo domu má menší cieľ
+  DNI.forEach((d,di)=>{ let sum=sumaDnaHlavny(di); const dsk=sum?doskaPlan(di):0; // v35: doska večer je v súčte (sumaDnaHlavny)
+    const cd=cielDnaHlavny(di); // v34: deň s jedlom mimo domu má menší cieľ
     if(di===planDen){ denSum=sum; denSt=sum?stavCiel(sum,cd):null; }
     if(!sum){ h+=`<td data-d="${di}"></td>`; return; }
     const st=stavCiel(sum,cd); const over=cd&&sum>cd*1.1; const pct=cd?Math.min(100,Math.round(sum/cd*100)):0; // denný progress voči cieľu
     h+=`<td data-d="${di}" class="${over?'over':''}" title="${st.d?st.d+' kcal oproti cieľu':''}${dsk?' · z toho doska '+dsk+' kcal':''}"><span style="color:${st.c}">${sum}${cd?'<span class="ciel-mini">/'+cd+'</span>':''}</span>${over?" ⚠":""}${dsk?'<span class="ciel-mini"> 🧀 +'+dsk+'</span>':''}${cd?`<div class="kc-bar"><i style="width:${pct}%;background:${st.c||'var(--accent)'}"></i></div>`:""}</td>`; });
   h+="</tr>"; t.innerHTML=h; t.className="plan d"+planDen;
-  renderDenHlavu(denSum,denSt,cielDna(planDen));
+  renderDenHlavu(denSum,denSt,cielDnaHlavny(planDen));
   renderPlanBloky(rowSloty,ciel);
 }
 // Hlavička zobrazeného dňa (len mobil, CSS rozhoduje): ktorý deň · dátum · či je to dnes ·
@@ -2839,8 +2880,7 @@ function renderPlanBloky(rowSloty,ciel){
   const box=document.getElementById("plan-bloky"); if(!box)return;
   document.body.classList.toggle("plan-bloky-on",!!S.blokMode);
   if(!S.blokMode){ box.innerHTML=""; return; }
-  const denKcal=di=>{ let sum=0; slotyDna(di).forEach(sl=>{ const f=pf(di,sl);
-    slotIds(di,sl).forEach(cid=>{const r=komponent(cid); if(r)sum+=kcalPorcia(r)*f;}); }); sum=Math.round(sum); return sum?sum+doskaPlan(di):0; };
+  const denKcal=sumaDnaHlavny;
   let h="";
   bloky().forEach((dni,bi)=>{ const pism=blokPismeno(bi); const veta=escHtml(vetaBloku(dni));
     // B3: blok sa posudzuje podľa dní, keď sa je doma — s „preč" v prvý deň karta tvrdila
@@ -2848,7 +2888,7 @@ function renderPlanBloky(rowSloty,ciel){
     const doma=dniDoma(dni), d0=doma[0];
     const vari=DNI_V[varnyDen(d0)];
     const kcal=doma.map(denKcal); const rovnake=kcal.every(k=>k===kcal[0]);
-    const cbs=ciel?doma.map(cielDna):[0], cb=cbs[0], st=kcal[0]?stavCiel(kcal[0],cb):null, cRovn=cbs.every(c=>c===cb);
+    const cbs=ciel?doma.map(cielDnaHlavny):[0], cb=cbs[0], st=kcal[0]?stavCiel(kcal[0],cb):null, cRovn=cbs.every(c=>c===cb);
     const kcalTxt=!kcal[0]?'<span class="ciel-mini">prázdny blok</span>'
       :`<span style="color:${(cRovn&&st&&st.c)||'var(--na-bloku)'}">${rovnake?kcal[0]:Math.min(...kcal)+"–"+Math.max(...kcal)}</span>`
         +(cb?`<span class="ciel-mini">/${cRovn?cb:Math.min(...cbs)+"–"+Math.max(...cbs)}</span>`:"")+" kcal/deň";
@@ -3354,8 +3394,15 @@ function nevhodneCitlivym(r){ if(!r) return false; let v=_memoCit.get(r.id); if(
   _memoCit.set(r.id,v); return v; }
 // Vegetarián v domácnosti, kde ostatní mäso jedia: jedlo sa varí jedno, mäso sa vegetariánovi nahradí
 // tofu. Podiel = jeho kcal / kcal domácnosti (porcie sa delia podľa kcal). 0 = nikto alebo všetci.
-function vegPodiel(){ const l=stravniciList(); const sum=l.reduce((a,p)=>a+(+p.kcal||0),0), v=l.filter(p=>p.veg).reduce((a,p)=>a+(+p.kcal||0),0);
-  return (sum>0 && v>0 && v<sum)?v/sum:0; }
+function vegPodiel(di,slot){ const l=stravniciList(); const sum=l.reduce((a,p)=>a+(+p.kcal||0),0), v=l.filter(p=>p.veg).reduce((a,p)=>a+(+p.kcal||0),0);
+  const vp=(sum>0 && v>0 && v<sum)?v/sum:0; if(!vp || di==null || slot==null) return vp;
+  // 25. 11.: podiel len z tých, čo sú v slote DOMA, cez všetky dni bloku (Jana-vegetariánka obeduje v práci →
+  // obed bloku je celý mäsitý; nákup dovtedy ubral mäso a kúpil jej tofu). Sám vegetarián doma = 1 (celé bez mäsa).
+  let s=0, w=0; denyBloku(di).filter(d=>slotyDna(d).includes(slot)).forEach(d=>l.forEach(p=>{ if(!jeDomaVSlote(p,d,slot)) return;
+    const k=+p.kcal||0; s+=k; if(p.veg) w+=k; }));
+  return s>0?w/s:vp; }
+// podiel pre otvorený detail: z plánu podľa jeho dňa a slotu, inak domácnosť
+function _vpDetail(){ const c=_poslednyCtx; return c&&c.slot?vegPodiel(c.di,c.slot):vegPodiel(); }
 function vegMena(){ return stravniciList().filter(p=>p.veg).map(p=>p.nazov||"vegetarián"); }
 // Ingrediencie na nákup: pri mäsitom jedle v zmiešanej domácnosti mäso × (1 − podiel) a tofu za zvyšok.
 // Čím sa živočíšna surovina vegetariánovi nahradí. Tofu len za PEVNÉ mäso a rybu (2. kolo auditu: tofu
@@ -3385,7 +3432,7 @@ function vyzivaPreVeg(r){ const v=vyzivaReceptu(r); if(!r||r._priloha||jeVyrobok
   const vo=_vyzivaVypocet({ingrediencie:r.ingrediencie,porcie:r.porcie}), vv=_vyzivaVypocet({ingrediencie:ingrediencieNaNakup(r,1),porcie:r.porcie}), d=Object.assign({},v,{veg:true});
   ["kcal","b","t","s","vl","na"].forEach(k=>{ d[k]=Math.max(0,(v[k]||0)+(vv[k]||0)-(vo[k]||0)); });
   _memoVegV.set(r.id,{ver:_vyzivaVerzia,d}); return d; }
-function vegNahradaText(r){ const vp=vegPodiel(); if(!vp || !r || r._priloha || jeVyrobok(r) || diety(r).veg) return "";
+function vegNahradaText(r,vpX){ const vp=vpX!=null?vpX:vegPodiel(); if(!vp || !r || r._priloha || jeVyrobok(r) || diety(r).veg) return "";
   // kolo 7 (kuchár, používateľ): tofu/cícer sľúb len tam, kde ho nákup naozaj pridá (≥ 40 g mäsa na porciu, ako ingrediencieNaNakup)
   // kolo 8: celé názvy surovín (nie kmene „slanin"), drobné mäso v jednej vete, náhrada povedaná raz
   let kus=false, ryba=false; const odob=[], ine=[]; const nm=i=>String(i.nazov||"").replace(/\s*\(.*?\)\s*/g," ").trim().toLowerCase();
@@ -3396,6 +3443,7 @@ function vegNahradaText(r){ const vp=vegPodiel(); if(!vp || !r || r._priloha || 
     else ine.push(x.nazov?nm(i)+" → "+x.nazov.toLowerCase():"vynechaj "+nm(i)); } });
   const nn=bezDia((r.nazov||"")+" "+(r.kategoria||"")), zaklad=/gulas|kari|curry|omack|polievk|chili|ragu|rizot|perkelt|dusen|stew|lecho|paprikas/.test(nn), skladane=/sendvic|wrap|bageta|bagel|burger|tortill|pita|toast|salat|steak|rezen|spiz/.test(nn);
   const n=[]; const nahr=ryba?"cícer":"tofu";
+  if(vp>=1) return "🌱 "+vegMena().join(", ")+": v tomto jedle ste doma len vy — "+(kus?"namiesto "+(ryba?"ryby":"mäsa")+" "+nahr:"bez mäsa")+(ine.length?"; "+ine.join("; "):"");
   if(kus) n.push(skladane?nahr+" priprav zvlášť a vlož namiesto "+(ryba?"ryby":"mäsa"):zaklad?"pred pridaním "+(ryba?"ryby":"mäsa")+" odober časť do vlastného hrnca a "+nahr+" opeč zvlášť":nahr+" opeč zvlášť a daj na tanier namiesto "+(ryba?"ryby":"mäsa"));
   if(odob.length) n.push("porciu bez mäsa odober pred pridaním: "+[...new Set(odob)].join(", "));
   ine.forEach(x=>n.push(x));
@@ -4715,6 +4763,25 @@ let _npMemo=null;
 function _npPodpis(){ const w=[0,1,2,3,4,5,6].map(datumPre), z=o=>o?w.map(d=>o[d]):null;
   return JSON.stringify([S.viewOd,z(S.plan),z(S.planF),z(S.planM),z(S.pevne),z(S.slotPpl),z(S.dayPpl),z(S.daySloty),S.tyzdenProfil&&S.tyzdenProfil[S.viewOd],
     S.profil.stravnici,S.profil.mimo,S.profil.sloty,S.profil.kcal,S.profil.osoby,S.blokMode,S.hranice,S.genCfg&&S.genCfg.cielMode,RECEPTY.length,S.mojeRecepty]); }
+// Nákup (24. 11.): `najdiPotravinu` páruje na kmeň, takže „Paradajky v konzerve“ aj „Kuracie krídla“ padli do
+// riadku „Paradajky“ / „Kura“ s menom prvej suroviny. Výžive to stačí, v obchode nie — kupuje sa iná vec.
+// Riadok sa preto delí aj podľa FORMY z názvu suroviny (a pri mäse podľa kusu). Forma, ktorú nesie už kľúč
+// potraviny („sušené paradajky“, „bravčové koleno“), sa nepridáva. Korenie sa podľa mleté/sušené nedelí.
+const NAKUP_FORMY=[
+  ["konzerva",/konzerv|plechov|steriliz|sterilov|v nalev|v slanom nalev|vo vlastnej|kompot|(lupan|krajan)\w* paradaj|paradajky (lupan|krajan)/],
+  // šťava „z citróna“ sa vytlačí z čerstvého, „vo vlastnej šťave“ je konzerva — ani jedno nie je fľaša šťavy
+  ["mrazene",/mrazen/],["pyre",/pyre/],["stava",/^(?!.*(vlastnej stav|stav\w* z |z \w+ stav)).*(stav[aye]\b|stavou|dzus)/],["nakladane",/nakladan|v oleji/],
+  ["susene",/susen/,1],["udene",/\buden|\budena|\budene/],["mlete",/mlet/,1]];
+const NAKUP_KUSY=[["prsia",/\bprs|\bprsi/],["stehna",/stehn/],["krid",/kridl|kridel/],["palic",/palic/],["lopat",/lopat/],
+  ["rebr",/rebr/],["krk",/\bkrk/],["plec",/plec/],["panenk",/panenk/],["kare",/\bkare\b|kotlet/],["rezne",/\brezn/],
+  ["pecen",/pecen|pecien/],["jazyk",/jazyk/],["licka",/licka|licok/],["kolen",/kolen/],["chvost",/chvost/],
+  ["svieck",/svieck/],["rost",/rostenk/],["bocik",/bocik|\bbok\b/],["hrud",/hrud/],["mlete",/mlet/]];
+function nakupForma(nazov,p){ const n=bezDia(String(nazov||"").toLowerCase()), k=bezDia(String(p.kluc).toLowerCase());
+  const nie=re=>!re.test(k), out=[];
+  if(p.meso){ const c=NAKUP_KUSY.find(([,re])=>re.test(n)&&nie(re)); if(c) out.push(c[0]); }
+  const kor=p.oddelenie==="Korenie a bylinky";
+  NAKUP_FORMY.forEach(([f,re,len])=>{ if(len&&kor) return; if(re.test(n)&&nie(re)&&!out.includes(f)) out.push(f); });
+  return out.slice(0,2).join("+"); }
 function nakupPolozky(){ const k=_npPodpis(); if(_npMemo&&_npMemo.k===k) return _npMemo.v; const v=_nakupPolozkyVypocet(); _npMemo={k,v}; return v; }
 function _nakupPolozkyVypocet(){
   const grp={}, notes={};
@@ -4725,13 +4792,13 @@ function _nakupPolozkyVypocet(){
   planItems().forEach(({r,di,slot,cid})=>{ if(r._left)return; // zvyšok = už uvarené v inom bloku
     const k=(cid||r.id)+"|"+slot+"|"+denyBloku(di)[0];
     // koncepcia B: v nákupe treba hneď vidieť, na ktorú várku položka je → nesieme index bloku
-    if(!varenia[k])varenia[k]={r,porcie:porcieSlotBlok(di,slot,cid),fVelkost:pf(di,slot),bi:blokIndex(di)}; });
+    if(!varenia[k])varenia[k]={r,porcie:porcieSlotBlok(di,slot,cid),fVelkost:pf(di,slot),bi:blokIndex(di),vp:vegPodiel(di,slot)}; });
   // Nákup po várkach (audit 30. 9.): každá surovina sa sčíta do celku G aj do svojej várky G.po[bi].
   // Výber „Nakupujem na: A · B · C" (gPreBloky) a odškrtnutie po várkach potrebujú vedieť, koľko
   // z riadku patrí ktorému bloku — mäso na blok C sa nemá kupovať v pondelok.
   const nova=z=>Object.assign({grams:0,cena:0,kcal:0,raw:0,ziadane:0,hasKs:false,hasMl:false,hasG:false,pocty:{},zdroje:[]},z);
-  Object.values(varenia).forEach(({r,porcie,fVelkost,bi})=>{ const fPocet=porcie/(r.porcie||1);
-    ingrediencieNaNakup(r).forEach(i=>{ const p=najdiPotravinu(i.nazov);
+  Object.values(varenia).forEach(({r,porcie,fVelkost,bi,vp})=>{ const fPocet=porcie/(r.porcie||1);
+    ingrediencieNaNakup(r,vp).forEach(i=>{ const p=najdiPotravinu(i.nazov);
       // riadok sa zoskupuje pod kanonickým kľúčom (synonymá „vajíčk"/„vajc" = jeden riadok, jedno balenie)
       const kp=p&&(kanonPotr(p.kluc)||p);
       if(i.mnozstvo==null){ const kk=(kp?kp.kluc:i.nazov.toLowerCase()); if(!notes[kk])notes[kk]={nazov:i.nazov,pozn:i.poznamka||"podľa chuti",oddelenie:(kp||{}).oddelenie||"Ostatné",p:kp,bl:{}}; notes[kk].bl[bi]=1; return; }
@@ -4739,12 +4806,18 @@ function _nakupPolozkyVypocet(){
       const rodina=rodinaJednotky(j);
       const mn=skalovanaHodnota(i.mnozstvo,i.jednotka,fPocet,fVelkost);
       const zdroj={recept:r.nazov,id:r.id,ing:i.nazov,mn,jednotka:i.jednotka||""};
-      let G, g, cast=null;
-      if(p){ if(!grp[kp.kluc])grp[kp.kluc]=nova({key:kp.kluc,nazov:i.nazov,oddelenie:kp.oddelenie||"Ostatné",p:kp,matched:true,bl:{},po:{}});
-        G=grp[kp.kluc]; g=gramy({mnozstvo:mn,jednotka:i.jednotka},p);
+      let G, g, cast=null, ksKanon=null;
+      if(p){ const fo=nakupForma(i.nazov,p), gk=kp.kluc+(fo?"|"+fo:"");
+        const odd=/konzerva/.test(fo)?"Trvanlivé a konzervy":/mrazene/.test(fo)?"Mrazené":(kp.oddelenie||"Ostatné");
+        if(!grp[gk])grp[gk]=nova({key:gk,nazov:i.nazov,oddelenie:odd,p:kp,matched:true,bl:{},po:{}});
+        G=grp[gk]; g=gramy({mnozstvo:mn,jednotka:i.jednotka},p);
         // C1: pamätáme si PÔVODNÚ počítateľnú jednotku (strúčik, plátok, list), nie univerzálne „ks".
         // Kusy synonyma sa s kusmi kanonu nesčítajú (12 cherry paradajok nie je 12 vaničiek) — idú v gramoch.
+        // 24. 11.: bez balení by „vajíčka 2 ks“ + „vajcia 3 ks“ dali „275 g vajec“ — „ks“ synonyma sa preto
+        // prepočíta cez gramy na kusy kanonu, keď kanon kus pozná (cherry 12 ks × 15 g = 12 ks cherry).
         cast=(rodina==="pocet"&&kp!==p)?"g":rodina;
+        // Len veľké kusy (vajce, jablko, rožok): „21 ks jahôd“ alebo „6 plátkov chleba“ za balenie je horšie než gramy.
+        if(cast==="g"&&rodina==="pocet"&&kp.g_za_ks>=50&&g>0&&KS_JEDNOTKY.includes(j)){ cast="pocet"; ksKanon=g/kp.g_za_ks; }
       } else { const kluc="u|"+i.nazov.toLowerCase()+"|"+j;
         if(!grp[kluc])grp[kluc]=nova({key:kluc,nazov:i.nazov,oddelenie:"Ostatné",matched:false,jednotka:i.jednotka||"",bl:{},po:{}});
         // B5+/N-obchod: aj surovina mimo databázy má hmotnosť, keď je jednotka prevediteľná
@@ -4758,7 +4831,7 @@ function _nakupPolozkyVypocet(){
         T.ziadane+=Math.abs(mn); T.grams+=g; T.zdroje.push(zdroj);
         if(!p){ T.raw+=mn; return; }
         T.cena+=g/100*(p.cena100||0); T.kcal+=g*p.kcal/100;   // cena aj kcal z VLASTNEJ potraviny suroviny
-        if(cast==="pocet"){ T.hasKs=true; T.pocty[i.jednotka||"ks"]=(T.pocty[i.jednotka||"ks"]||0)+mn; }
+        if(cast==="pocet"){ T.hasKs=true; const ju=ksKanon!=null?"ks":(i.jednotka||"ks"); T.pocty[ju]=(T.pocty[ju]||0)+(ksKanon!=null?ksKanon:mn); }
         else if(cast==="ml")T.hasMl=true; else T.hasG=true; });
     });
   });
@@ -4978,13 +5051,8 @@ function dovodBezCeny(G){
 // Audit 30. 9. (P2-5): hlavný údaj riadku je to, čo VEZMEŠ Z REGÁLU („1× 1 kg"), nie spotreba
 // („888 g") — tá ostáva menším písmom. Výrobok, kde 1 ks = 1 balenie („Hruška, balenie 1 ks (170 g)"),
 // je len „6 ks": balenie by zopakovalo to isté a riadok mal v Obchode 144 px.
-function nakupMnozstvo(G){ const b=S.profil.balenia!==false?nakupBalenie(G):null;
-  const ex=zobrazMnozstvo(G,!!b);
-  if(!b) return "<b>"+ex+"</b>";
-  if(/^1 ks\b/.test(b.pop||"")) return "<b>"+fmt(b.n)+" ks</b>";
-  if(/^\d+ ks\b/.test(b.pop||"") && G.hasKs && !G.hasG && !G.hasMl) return "<b>"+sklon(b.n,"balenie","balenia","balení")+" po "+escHtml(b.pop)+"</b>"+(ex===b.n+" ks"?"":" <span class=\"info\">(do jedál "+ex+")</span>");
-  // spotreba v gramoch: „masť 500 g (treba 33 ml)" miešalo jednotku balenia a receptu
-  return `<b>${b.n}× ${escHtml(b.pop||"")}</b> <span class="info">(do jedál ${G.grams>0&&!G.hasKs&&!/\d\s*m?l\b/.test(b.pop||"")?fmtG(G.grams)+" g":ex})</span>`; }
+// 24. 11. (používateľ): balenia v nákupe nie sú — riadok hovorí presnú hmotnosť (kusy s ≈ g, tekutiny v ml).
+function nakupMnozstvo(G){ return "<b>"+zobrazMnozstvo(G)+"</b>"; }
 // Veľkosť porcie: tri voľby namiesto čísla v %, na celý blok (rovnaké jedlo v ostatných dňoch), s ↩ Späť.
 const PORCIA_VOLBY=[[0.85,"Menšia"],[1,"Normálna"],[1.2,"Väčšia"],[1.4,"Oveľa väčšia"]];
 function upravFaktor(di,slot){ const m=rucnyMult(di,slot), k=komponent(slotIds(di,slot)[0]);
@@ -5013,7 +5081,13 @@ function spajzaSedi(x,nazov,p){ const xk=x.kluc||(najdiPotravinu(x.nazov)||{}).k
 function zasobaPlatna(x){ if(!x||!(x.mnozstvo>0))return false; const d=dniDo(x.expiry); return d===null||d>=0; }
 // Koľko chýba do minimálnej zásoby. Expirovaná ani záporná zásoba nič nekryje (zasobaPlatna) —
 // do v32 ju „🧊 Doplniť zásoby" rátal ako plnú, takže pokazenú ryžu nad minimom nehlásil.
-function chybaDoMinima(x){ return x&&x.min>0 ? Math.max(0,x.min-(zasobaPlatna(x)?x.mnozstvo:0)) : 0; }
+// 25. 11.: minimum platí pre POTRAVINU — „Ryža 200 g (min 500)“ vedľa „Ryža 1 kg“ nič nechýba. Ráta sa každá
+// platná zásoba s tým istým kanonickým kľúčom a tou istou jednotkou (iné jednotky sa nepripočítajú — radšej pripomenúť).
+function _kanonZasoby(z){ return kanonKluc(z.kluc||(najdiPotravinu(String(z.nazov))||{}).kluc||"")||bezDia(String(z.nazov||"")); }
+function chybaDoMinima(x){ if(!(x&&x.min>0)) return 0;
+  const k=_kanonZasoby(x), j=String(x.jednotka||"").toLowerCase();
+  const mam=(zasobaPlatna(x)?x.mnozstvo:0)+(S.spajza||[]).reduce((a,z)=>a+(z!==x&&zasobaPlatna(z)&&String(z.jednotka||"").toLowerCase()===j&&_kanonZasoby(z)===k?z.mnozstvo:0),0);
+  return Math.max(0,x.min-mam); }
 function mamVSpajzi(nazov){ const p=najdiPotravinu(nazov);
   return S.spajza.some(x=>zasobaPlatna(x) && spajzaSedi(x,nazov,p)); }
 // C3: koľko GRAMOV tejto suroviny mám naozaj v špajzi (nie len „mám/nemám").
@@ -5097,7 +5171,6 @@ function nakupItems(sel){ sel=sel||null;
       klik:true,zaklad:jeZakladnaVec({odd,gramy:G.grams,voda:!!(G0.p&&G0.p.kluc==="voda"),balG:b&&!b.odhad?b.celkG:0}),ck,
       // pre odškrtnutie a „Kúpené do špajze": miera (g = gramy, z = surové množstvo), po várkach
       mer:gr?"g":"z",potreba:st.potreba,kupene:st.kupene,kupeneQ:st.kupeneQ,res:st.res,otv:st.otv,
-      balG:b&&gr&&!b.odhad?b.celkG:0,
       kusy:gr&&G0.p&&G0.p.g_za_ks>0&&G.hasKs&&!G.hasG&&!G.hasMl&&Object.keys(G.pocty).every(j=>KS_JEDNOTKY.includes(j.toLowerCase().trim()))}); });
   Object.keys(notes).forEach(kk=>{ const N=notes[kk];
     // C9: „podľa chuti", ktorú iný recept vo zvolených várkach pýta s množstvom, nerobí druhý riadok
@@ -5260,8 +5333,8 @@ function nakupKryciePokrytieHTML(){
   return `<span class="info nak-pokrytie" style="flex-basis:100%" title="Plán a Výživa počítajú s kurátorovanou hodnotou kcal na porciu, nákup kupuje suroviny. Rozdiel znamená, že v týchto receptoch si suroviny a deklarované kalórie nesedia.">`+
     `⚠️ Nákup pokrýva ${pct>0?"o "+pct+" % viac":"o "+(-pct)+" % menej"} kalórií, než hlási plán.${preco}</span>`;
 }
-// Odškrtnutie si zapamätá, KOĽKO a NA KTORÚ VÁRKU si kúpil: to, čo ešte chýbalo (`res`), a keď
-// riadok hovorí „1× 1 kg" na 888 g, celé balenie (rozdelené pomerne medzi várky). Keď plán neskôr
+// Odškrtnutie si zapamätá, KOĽKO a NA KTORÚ VÁRKU si kúpil: to, čo ešte chýbalo (`res`),
+// (gramy alebo surové množstvo, od 24. 11. bez celých balení). Keď plán neskôr
 // narastie, riadok sa vráti medzi nekúpené ako „dokúpiť +53 g". Odškrtnutie odsunie položku do
 // „Už máme" — toast ponúkne „↩ Späť", lebo pod prstom je zrazu iná položka.
 function checkNakup(key,val){ tik(); const k=nakupCheckKey(key), sel=nakupVyber(), n=bloky().length, pred=S.nakupCheck[k];
@@ -5401,9 +5474,10 @@ const MIESTO_ODDELENIA={"Mäso a ryby":"Chladnička","Mliečne a vajcia":"Chladn
 // Expirácia zlúčenej zásoby = skoršia z dvoch: radšej upozorniť skôr, než nechať pokaziť.
 function pridajDoSpajze(nazov,p,mn,jed){ const miesto=MIESTO_ODDELENIA[(p&&p.oddelenie)||""]||"Špajza";
   const exp=navrhExpiry(nazov,miesto), kk=p?kanonKluc(p.kluc):"";
-  const x=S.spajza.find(z=>zasobaPlatna(z)&&z.miesto===miesto&&(kk?kanonKluc(z.kluc||(najdiPotravinu(String(z.nazov))||{}).kluc||"")===kk:bezDia(z.nazov)===bezDia(nazov)));
+  const x=S.spajza.find(z=>(zasobaPlatna(z)||(z.min>0&&!(z.mnozstvo>0)))&&z.miesto===miesto&&(kk?kanonKluc(z.kluc||(najdiPotravinu(String(z.nazov))||{}).kluc||"")===kk:bezDia(z.nazov)===bezDia(nazov)));
   if(x){ const q=x.jednotka===jed?mn:gramyNaJed(gramy({mnozstvo:mn,jednotka:jed},p),x.jednotka,p);
-    if(q>0){ x.mnozstvo=Math.round((x.mnozstvo+q)*100)/100; x.expiry=[x.expiry,exp].filter(Boolean).sort()[0]||""; return; } }
+    if(q>0){ const bola=x.mnozstvo>0; x.mnozstvo=Math.round(((bola?x.mnozstvo:0)+q)*100)/100;
+      x.expiry=bola?([x.expiry,exp].filter(Boolean).sort()[0]||""):exp; return; } } // prázdna zásoba nemá starú expiráciu
   S.spajza.push({id:S.spSid++,nazov:nazov,kluc:p?p.kluc:"",mnozstvo:mn,jednotka:jed,miesto:miesto,expiry:exp,min:0}); }
 function kupeneDoSpajze(){ const sel=nakupVyber(), n=bloky().length;
   const rows=nakupItems(sel).filter(r=>r.ck&&!r.doma&&r.kupene>0);
@@ -5584,7 +5658,8 @@ function renderDnesPlan(){
     if(![0,1,2,3,4,5,6].some(i=>{ const p=S.plan[pridajDni(nm,i)]; return p&&Object.keys(p).length; }))
       hVar+=`<div class="dnes-varenie-hero dnes-zajtra"><b>🗓️ Budúci týždeň (${rozsahTyzdnaKratko(nm)}) ešte nemáš naplánovaný.</b><div class="btn-row"><button class="btn${hVar?"":" primary"}" onclick="S.viewOd='${nm}';prepni('planovac');generujTlacidlo()">✨ Naplánovať budúci týždeň</button></div></div>`; }
   let h="",kc=0,b=0,t=0,sx=0,any=false;
-  slotyDna(di).forEach(sl=>{ const ids=slotIds(di,sl); const f=pf(di,sl);
+  const hl=stravniciList()[0]; // súčet = hlavný stravník (ako Σ v Pláne); jeho jedlo mimo domu sa neráta
+  slotyDna(di).forEach(sl=>{ const ids=slotIds(di,sl); const f=hl&&!jeDomaVSlote(hl,di,sl)?0:pf(di,sl);
     if(!ids.length){ h+=`<div class="dnes-row"><span class="dnes-slot">${ikony[sl]||""} ${sl}</span><span class="info">—</span></div>`; return; }
     any=true;
     const casti=ids.map(cid=>{const k=komponent(cid); if(!k)return null; kc+=kcalPorcia(k)*f; const v=vyzivaReceptu(k); b+=v.b*f;t+=v.t*f;sx+=v.s*f;
@@ -5607,7 +5682,7 @@ function renderDnesPlan(){
   if(panel)panel.style.display="";
   if(cot)cot.style.display="none";
   let out=hVar;
-  if(any){ const ciel=cielDna(di);
+  if(any){ const ciel=cielDnaHlavny(di);
     out+=(hVar?'<h3 class="sekcia" style="margin-top:0">Čo dnes ješ</h3>':'')+h+`<div class="dnes-makra"><b>${Math.round(kc)}${ciel?" / "+ciel:""}</b> kcal · bielkoviny ${fmtG(b)} g · tuky ${fmtG(t)} g · sacharidy ${fmtG(sx)} g</div>`;
   }
   el.innerHTML=out;
@@ -5895,7 +5970,7 @@ function ulozZdroje(){ const box=document.getElementById("zdroje-box"); if(!box)
 function naplnProfil(){ renderStravnici(); renderSlotyBox(); renderZdrojeBox(); renderHlavnyCielInfo();
   { const d=document.getElementById("p-diabetes"); if(d) d.checked=!!S.profil.diabetes; }
   document.getElementById("p-biel").value=S.profil.biel||0; document.getElementById("p-ryby").checked=!!S.profil.ryby; { const a=document.getElementById("p-menejsoli"), b=document.getElementById("p-domaca"), c=document.getElementById("p-jedenhrniec"); if(a)a.checked=!!S.profil.menejSoli; if(b)b.checked=!!S.profil.domaca; if(c)c.checked=!!S.profil.jedenHrniec; } { const pv=document.getElementById("p-veg"); if(pv) pv.checked=jeBezMasa(); }
-  document.getElementById("p-lepok").checked=!!S.profil.lepok; document.getElementById("p-mlieko").checked=!!S.profil.mlieko; renderPalety(); var pd=document.getElementById("p-dark-"+((S.profil.temaAuto!==false)?"auto":(S.profil.dark?"tmava":"svetla"))); if(pd)pd.checked=true; var pb=document.getElementById("p-big"); if(pb)pb.checked=!!S.profil.big; var pa=document.getElementById("p-akcie"); if(pa)pa.value=S.akcie||""; var pbal=document.getElementById("p-balenia"); if(pbal)pbal.checked=(S.profil.balenia!==false); var pw=document.getElementById("p-watch"); if(pw)pw.value=S.profil.watch||""; var pz=document.getElementById("p-zakazane"); if(pz)pz.value=S.profil.zakazane||""; var pks=document.getElementById("p-kupsnack"); if(pks)pks.checked=(S.profil.kupSnack!==false); var pct=document.getElementById("p-cieltyp"); if(pct)pct.value=S.profil.cielTyp||"udrzanie"; var pok=document.getElementById("p-okno"); if(pok)pok.checked=!!S.profil.okno; var pos=document.getElementById("p-oknostart"); if(pos)pos.value=S.profil.oknostart||12;
+  document.getElementById("p-lepok").checked=!!S.profil.lepok; document.getElementById("p-mlieko").checked=!!S.profil.mlieko; renderPalety(); var pd=document.getElementById("p-dark-"+((S.profil.temaAuto!==false)?"auto":(S.profil.dark?"tmava":"svetla"))); if(pd)pd.checked=true; var pb=document.getElementById("p-big"); if(pb)pb.checked=!!S.profil.big; var pa=document.getElementById("p-akcie"); if(pa)pa.value=S.akcie||""; var pw=document.getElementById("p-watch"); if(pw)pw.value=S.profil.watch||""; var pz=document.getElementById("p-zakazane"); if(pz)pz.value=S.profil.zakazane||""; var pks=document.getElementById("p-kupsnack"); if(pks)pks.checked=(S.profil.kupSnack!==false); var pct=document.getElementById("p-cieltyp"); if(pct)pct.value=S.profil.cielTyp||"udrzanie"; var pok=document.getElementById("p-okno"); if(pok)pok.checked=!!S.profil.okno; var pos=document.getElementById("p-oknostart"); if(pos)pos.value=S.profil.oknostart||12;
   var pso=document.getElementById("p-syncoff"); if(pso)pso.checked=!!S.profil.syncOff; var psi=document.getElementById("p-syncid"); if(psi)psi.value=S.profil.syncId||"";
   naplnUcet();
   var vi=document.getElementById("verzia-info"); if(vi)vi.textContent="Verzia kuchárky: "+(typeof VERZIA!=="undefined"?VERZIA:"?");
@@ -5940,7 +6015,7 @@ function ulozProfil(){ normStravnici(); const dietaPred=JSON.stringify([S.profil
   S.profil.biel=Math.min(400,Math.max(0,parseInt(document.getElementById("p-biel").value)||0)); // 0 = automatika
   S.profil.ryby=document.getElementById("p-ryby").checked; { const a=document.getElementById("p-menejsoli"), b=document.getElementById("p-domaca"), c=document.getElementById("p-jedenhrniec"); if(a)S.profil.menejSoli=a.checked; const hrPred=!!S.profil.jedenHrniec, domPred=!!S.profil.domaca; if(b)S.profil.domaca=b.checked; if(c)S.profil.jedenHrniec=c.checked;
     if(hrPred!==!!S.profil.jedenHrniec||domPred!==!!S.profil.domaca) setTimeout(()=>toast((hrPred!==!!S.profil.jedenHrniec?(S.profil.jedenHrniec?"🍲 Obed aj večera z jedného hrnca":"🍲 Obed a večera zvlášť"):(S.profil.domaca?"🏡 Najmä domáca kuchyňa":"🏡 Všetky kuchyne"))+" — platí od ďalšieho zostavenia.",{text:"✨ Zostaviť teraz",fn:()=>{ prepni("planovac"); generujTlacidlo(); }},8000),0); } S.profil.lepok=document.getElementById("p-lepok").checked; S.profil.mlieko=document.getElementById("p-mlieko").checked; var _tema=(document.querySelector('input[name="p-dark-r"]:checked')||{}).value||"auto";
-  S.profil.temaAuto=(_tema==="auto"); S.profil.dark=(_tema==="tmava"); { const pr=document.querySelector('input[name="p-paleta"]:checked'); if(pr) S.profil.paleta=pr.value; const ps=document.querySelector('input[name="p-pismo"]:checked'); if(ps) S.profil.pismo=ps.value; } S.akcie=document.getElementById("p-akcie").value; S.profil.balenia=document.getElementById("p-balenia").checked; S.profil.watch=document.getElementById("p-watch").value; S.profil.zakazane=document.getElementById("p-zakazane").value; { const pv=document.getElementById("p-veg"); if(pv && pv.checked!==jeBezMasa()) bezMasaNastav(pv.checked); }; S.profil.kupSnack=document.getElementById("p-kupsnack").checked; S.profil.cielTyp=document.getElementById("p-cieltyp").value; S.profil.okno=document.getElementById("p-okno").checked; S.profil.oknostart=_oknoStart(parseInt(document.getElementById("p-oknostart").value));
+  S.profil.temaAuto=(_tema==="auto"); S.profil.dark=(_tema==="tmava"); { const pr=document.querySelector('input[name="p-paleta"]:checked'); if(pr) S.profil.paleta=pr.value; const ps=document.querySelector('input[name="p-pismo"]:checked'); if(ps) S.profil.pismo=ps.value; } S.akcie=document.getElementById("p-akcie").value; S.profil.watch=document.getElementById("p-watch").value; S.profil.zakazane=document.getElementById("p-zakazane").value; { const pv=document.getElementById("p-veg"); if(pv && pv.checked!==jeBezMasa()) bezMasaNastav(pv.checked); }; S.profil.kupSnack=document.getElementById("p-kupsnack").checked; S.profil.cielTyp=document.getElementById("p-cieltyp").value; S.profil.okno=document.getElementById("p-okno").checked; S.profil.oknostart=_oknoStart(parseInt(document.getElementById("p-oknostart").value));
   applyVzhlad(); save(); { const ok=document.getElementById("profil-ok"); if(ok){ ok.textContent="Uložené ✓"; clearTimeout(ok._t); ok._t=setTimeout(()=>{ ok.textContent="Zmeny sa ukladajú hneď."; },2500); } } renderGrid();
   { const d=document.getElementById("p-diabetes"); if(d) S.profil.diabetes=d.checked; }
   if(dietaPred!==JSON.stringify([S.profil.ryby,S.profil.lepok,S.profil.mlieko,S.profil.zakazane,S.profil.menejSoli,S.profil.diabetes])) opravPlanPoZmene("diétou"); }
@@ -6164,7 +6239,8 @@ function renderDashSpajza(){ const el=document.getElementById("dash-spajza"); if
 // Párovanie cez spajzaSedi (ten istý kľúč potraviny ako nákup), nie voľný podreťazec — do v33 expBoost
 // vracal len 0 alebo 1,5 a v meraní študenta nemal žiadny účinok (22/56 vs. 24/56).
 let _due={k:"",m:new Map()};
-function dueSkore(r){ const k=(S.spajza||[]).length+"|"+dnesISO(); if(_due.k!==k) _due={k,m:new Map()};
+// kľúč = obsah špajze (id, množstvo, expirácia), nie počet: úprava množstva či dátumu počet nezmení (25. 11.)
+function dueSkore(r){ const k=dnesISO()+"|"+(S.spajza||[]).map(x=>x.id+":"+x.mnozstvo+":"+x.expiry).join(","); if(_due.k!==k) _due={k,m:new Map()};
   let v=_due.m.get(r.id); if(v!==undefined) return v;
   const zas=(S.spajza||[]).filter(x=>zasobaPlatna(x)&&x.expiry).map(x=>({x,d:dniDo(x.expiry)})).filter(z=>z.d!==null&&z.d<=7);
   v=0; if(zas.length) (r.ingrediencie||[]).forEach(i=>{ const p=najdiPotravinu(i.nazov); const z=zas.find(z=>spajzaSedi(z.x,i.nazov,p)); if(z) v+=z.d<=2?20:z.d<=5?10:1; });
@@ -6184,7 +6260,7 @@ function spajzaKandidati(nazov,p){
       if(da===db)return 0; if(da===null)return 1; if(db===null)return -1; return da-db; }); }
 // `aktualny` je OBJEKT receptu — do v32 sa porovnával s `r.id`, podmienka neplatila nikdy a varenie
 // z plánu (blok na 4 porcie, veľkosť 95 %) odpísalo surovín ako na 2 porcie receptu.
-function odpisRecept(r,porcie,velkost){ if(!r)return; if(!S.spajza.length){toast("Špajza je prázdna.");return;}
+function odpisRecept(r,porcie,velkost,tichy){ if(!r)return; if(!S.spajza.length){ if(!tichy) toast("Špajza je prázdna."); return {zmen:0,neviem:0}; }
   const jeDetail=!!aktualny&&aktualny.id===r.id;
   const fPocet=(porcie!=null?porcie:(jeDetail?aktPorcie:(r.porcie||1)))/(r.porcie||1);
   const fVelkost=velkost!=null?velkost:(jeDetail?aktVelkost:1);
@@ -6212,7 +6288,9 @@ function odpisRecept(r,porcie,velkost){ if(!r)return; if(!S.spajza.length){toast
         if(nz==null){ potreba=0; neprevedol=true; break; } potreba=nz; }
     }
     if(dotkol)zmen++; else if(neprevedol)neviem++; });
-  S.spajza=S.spajza.filter(x=>x.mnozstvo>0); save();
+  // 25. 11.: nulová zásoba s minimom ostáva — inak sa minimum stratí a „Doplniť zásoby“ ju už nepripomenie
+  S.spajza=S.spajza.filter(x=>x.mnozstvo>0||x.min>0); save();
+  if(tichy) return {zmen,neviem};
   toast(zmen?("Odpísané zo špajze: "+sklon(zmen,"surovina","suroviny","surovín")+"."+(neviem?" ("+sklon(neviem,"sa nedala","sa nedali","sa nedalo")+" previesť)":""))
             :"Nenašla sa zhoda (skontroluj názvy v špajzi)."); }
 // Otvorené menu je vrstva v histórii (Späť ho zavrie) — _zahodHistoriuModalu zladí počet záznamov.
@@ -6294,21 +6372,75 @@ function kratkaTrvanlivost(k){ if(!k||jeVyrobok(k)||k.kategoria==="Šalát") ret
   return jeRybaJedlo(k) || (k.ingrediencie||[]).some(i=>/mlet/.test(bezDia(i.nazov))&&(najdiPotravinu(i.nazov)||{}).meso) || /ryz/.test(bezDia(k.nazov||"")); }
 // Varenie celého bloku naraz: spoločné „Priprav si", potom jedlá od najdlhšieho; pri každom kroku meno jedla,
 // množstvá za celý blok a časovač pomenovaný receptom. Len jedlá „navar dopredu" (čerstvé sa robia v deň jedenia).
-async function spustiCookBlok(d0){
-  const it=varenieBloku(denyBloku(d0)).filter(x=>!jeVyrobok(x.k)&&skladovanie(x.k)==="dopredu").map(x=>Object.assign(x,{fp:x.por/(x.k.porcie||1)}));
-  if(!it.length){ toast("V tomto bloku nie je čo navariť dopredu."); return; }
-  it.sort((a,b)=>b.min-a.min); aktVelkost=1;
-  cookPrip=pripravZoznam(it.map(x=>[x.k,x.fp,1])); cookPripPozor=zadusenieText(it.map(x=>x.k));
-  const kroky=["🧺 Priprav si na celý blok","Poradie: "+it.map((x,i)=>(i+1)+". "+x.k.nazov).join(", ")+". Začni najdlhším — kým sa dusí alebo pečie, pokračuj ďalším."], zdr=["prip",null];
-  { const vg=it.map(x=>{ const t=x.k._priloha?"":vegNahradaText(x.k); return t?x.k.nazov+" — "+t.replace(/^🌱 [^:]+: /,""):""; }).filter(Boolean);
+// ── Varenie naraz (25. 11., používateľ): „dnes večer večera, obed na zajtra aj raňajky — postup, ktorý kríži
+// recepty: kým sa pečie, varím alebo krájam zeleninu“. Kroky jedál sa PREKLADAJÚ: krok s čakaním (pečie, dusí,
+// varí aspoň 8 min, kysne, marinuje, chladne) beží na pozadí a medzitým ide aktívny krok iného jedla.
+// Model: jeden kuchár; sporák a rúra bez limitu (ponytail: rúra na 2 jedlá naraz s rôznou teplotou sa nerieši —
+// plánovač by potreboval teplotu z textu kroku). Prednosť má jedlo s najdlhším zvyškom (dlhé pečenie začne prvé).
+const _PASIV=/\b(pec|zapec|dopec|dus|podus|var|uvar|povar|dovar|kysn|vykys|marin|chlad|vychlad|odstav|nechaj|odloz|odpoc|stuhn|zamraz|grilu|udr)\w*/;
+function krokInfo(t){ const n=bezDia(String(t||"").toLowerCase()), min=(parseCasSek(t)||0)/60;
+  const pasiv=min>=8 && _PASIV.test(n);            // kratšie („opeč 3 min“) sa robí pri sporáku, nie popri
+  return {pasiv, min:pasiv?Math.min(min,240):Math.max(3,Math.min(min||5,20))}; } // noc v chladničke rozvrh nepredĺži nad 4 h
+function prelozKroky(it){
+  const R=it.map(x=>{ const st=(x.k.postup||[]).map(t=>Object.assign({t},krokInfo(t))); return {x,st,i:0,ready:0,zvysok:st.reduce((a,q)=>a+q.min,0)}; });
+  const out=[]; let t=0, cakaj=0;
+  for(let g=0; g<5000; g++){
+    const ost=R.filter(r=>r.i<r.st.length); if(!ost.length) break;
+    const pripr=ost.filter(r=>r.ready<=t+1e-9);
+    if(!pripr.length){ const nt=Math.min(...ost.map(r=>r.ready)); cakaj+=nt-t; t=nt; continue; }
+    pripr.sort((a,b)=>b.zvysok-a.zvysok);
+    const r=pripr[0], q=r.st[r.i];
+    const bezi=R.filter(o=>o!==r&&o.i>0&&o.st[o.i-1].pasiv&&o.ready>t+0.5).map(o=>({nazov:o.x.k.nazov,min:Math.max(1,Math.round(o.ready-t))}));
+    out.push({x:r.x,t:q.t,pasiv:q.pasiv,min:q.min,bezi,cakaj:Math.round(cakaj)}); cakaj=0;
+    if(q.pasiv){ r.ready=t+q.min; t+=1; } else { t+=q.min; r.ready=t; }
+    r.zvysok-=q.min; r.i++; }
+  const koniec=Math.max(t,...R.map(r=>r.ready),0);
+  return {kroky:out, spolu:Math.round(koniec), poSebe:Math.round(R.reduce((a,r)=>a+r.st.reduce((b,q)=>b+q.min,0),0))}; }
+const _minTxt=m=>m>=60?Math.floor(m/60)+" h"+(m%60?" "+Math.round(m%60)+" min":""):Math.round(m)+" min";
+// it: [{k, fp, cid, d0, sl0}] — spoločné pre „Variť celý blok“ aj „Variť naraz“
+async function _varitNaraz(it,id,bi,titul,uvod){
+  aktVelkost=1; const vpX=x=>x.vp!==undefined?x.vp:(x.d0!=null?vegPodiel(x.d0,x.sl0):undefined); // kandidát z iného týždňa nesie vp
+  cookPrip=pripravZoznam(it.map(x=>[x.k,x.fp,1,vpX(x)])); cookPripPozor=zadusenieText(it.map(x=>x.k));
+  const P=prelozKroky(it);
+  const kroky=[uvod,(it.length>1?"Postup kríži "+sklon(it.length,"jedlo","jedlá","jedál")+": kým sa niečo pečie alebo dusí, robíš ďalšie. Odhad ~"+_minTxt(P.spolu)+(P.poSebe>P.spolu+5?" (po jednom by to bolo ~"+_minTxt(P.poSebe)+")":"")+".":"Odhad ~"+_minTxt(P.spolu)+".")+" Pri kroku s čakaním si pusti časovač."], zdr=["prip",null];
+  { const vg=it.map(x=>{ const t=x.k._priloha?"":vegNahradaText(x.k,vpX(x)); return t?x.k.nazov+" — "+t.replace(/^🌱 [^:]+: /,""):""; }).filter(Boolean);
     if(vg.length){ kroky.push("🌱 "+vegMena().join(", ")+" (bez mäsa): "+vg.join(" · ")); zdr.push(null); } }
   // [recept, faktor, text kroku BEZ mena jedla] — krokHint hľadá suroviny len v texte kroku (názov receptu
   // „Quinoa s cícerom a tahini" pridával cícer a tahini ku kroku „Rúru predhrej").
-  it.forEach(x=>(x.k.postup||[]).forEach(t=>{ kroky.push(x.k.nazov+": "+t); zdr.push([x.k,x.fp,t]); }));
+  P.kroky.forEach(s=>{ const pred=s.cakaj>=3?"⏳ Počkaj ~"+_minTxt(s.cakaj)+", kým dobehne časovač. ":"";
+    const pop=s.bezi.length?" — medzitým beží: "+s.bezi.map(b=>b.nazov+" (ešte ~"+_minTxt(b.min)+")").join(", "):"";
+    kroky.push(pred+s.x.k.nazov+": "+s.t+pop); zdr.push([s.x.k,s.x.fp,s.t,(pred+(s.bezi.length?"⏳ Medzitým beží: "+s.bezi.map(b=>b.nazov+" (ešte ~"+_minTxt(b.min)+")").join(", "):"")).trim()]); });
   cookZdroje=zdr; cookBlokIds=it.filter(x=>!x.k._priloha).map(x=>x.cid);
   _varenieOdpis={}; it.forEach(x=>{ _varenieOdpis[x.cid]={porcie:x.fp*(x.k.porcie||1),velkost:1}; });
+  await _spustiVarenie(kroky,id,bi,titul); }
+async function spustiCookBlok(d0){
+  const it=varenieBloku(denyBloku(d0)).filter(x=>!jeVyrobok(x.k)&&skladovanie(x.k)==="dopredu").map(x=>Object.assign(x,{fp:x.por/(x.k.porcie||1)}));
+  if(!it.length){ toast("V tomto bloku nie je čo navariť dopredu."); return; }
+  it.sort((a,b)=>b.min-a.min);
   const bi=bloky().findIndex(b=>b.includes(d0));
-  await _spustiVarenie(kroky,"blok:"+datumPre(d0),bi<0?null:bi,"Varenie bloku "+(bi<0?"":blokPismeno(bi))+" — "+sklon(it.length,"jedlo","jedlá","jedál")); }
+  await _varitNaraz(it,"blok:"+datumPre(d0),bi<0?null:bi,"Varenie bloku "+(bi<0?"":blokPismeno(bi))+" — "+sklon(it.length,"jedlo","jedlá","jedál"),"🧺 Priprav si na celý blok"); }
+// Okno „Variť naraz“: jedlá z plánu od dneška na 2 dni (cez hranicu týždňa — nedeľa večer + pondelok).
+// Jedlo z bloku sa varí na celý blok (to je zmysel meal-prepu), preto porcie z varenieBloku.
+let _narazKand=[];
+function _narazKandidati(){ const out=[], videne=new Set(), od0=S.viewOd, dnes=dnesISO();
+  try{ for(let n=0;n<2;n++){ const iso=pridajDni(dnes,n); S.viewOd=pondelokPre(iso); const di=Math.round((new Date(iso+"T00:00:00")-new Date(S.viewOd+"T00:00:00"))/864e5);
+      const vb=varenieBloku(denyBloku(di));
+      slotyDna(di).forEach(sl=>slotIds(di,sl).forEach(cid=>{ const x=vb.find(v=>v.cid===cid); if(!x||jeVyrobok(x.k)||skladovanie(x.k)==="kup") return;
+        const kl=S.viewOd+"|"+cid; if(videne.has(kl)) return; videne.add(kl);
+        out.push({k:x.k,cid,fp:x.por/(x.k.porcie||1),por:Math.max(1,Math.round(x.porZobraz)),d0:x.d0,sl0:x.sl0,od:S.viewOd,vp:vegPodiel(x.d0,x.sl0),den:(n?"zajtra":"dnes")+" · "+sl,
+          zap:!(n===0&&sl!=="Večera"&&new Date().getHours()>=15)}); })); } }
+  finally{ S.viewOd=od0; }
+  return out; }
+function otvorVarenieNaraz(){ _narazKand=_narazKandidati();
+  let h='<div class="hero"><button class="close" onclick="zavriPick()">✕</button><h2>👨‍🍳 Variť naraz</h2><div class="subx">Vyber jedlá — postup ich prekríži: kým sa jedno pečie, robíš druhé.</div></div><div class="content2">';
+  if(!_narazKand.length) h+='<p class="info">Na dnes a zajtra nie je v pláne nič na varenie. Najprv si zostav jedálniček.</p>';
+  else h+='<div class="naraz-list">'+_narazKand.map((c,i)=>`<label class="switch" style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input type="checkbox" id="naraz-${i}"${c.zap?" checked":""}><span><b>${escHtml(c.k.nazov)}</b><br><span class="info">${escHtml(c.den)} · ${sklon(c.por,"porcia","porcie","porcií")}${c.k._priloha?" · príloha":""}</span></span></label>`).join("")+'</div>'
+    +'<div class="btn-row"><button class="btn primary" onclick="spustiVarenieNaraz()">👨‍🍳 Začať variť</button></div>';
+  document.getElementById("pick-modal").innerHTML=h+'</div>';
+  zpristupniKliky(document.getElementById("pick-modal")); document.getElementById("pick-overlay").classList.add("open"); _fokusDoModalu("pick-modal"); }
+async function spustiVarenieNaraz(){ const it=_narazKand.filter((c,i)=>{ const e=document.getElementById("naraz-"+i); return e&&e.checked; });
+  if(!it.length){ toast("Vyber aspoň jedno jedlo."); return; }
+  zavriPick(); await _varitNaraz(it,"naraz:"+it.map(x=>x.cid).join(","),null,"Varenie naraz — "+sklon(it.length,"jedlo","jedlá","jedál"),"🧺 Priprav si na všetky jedlá"); }
 function planVarenia(di){ const dni=blokDni(di); const den=S.plan[datumPre(dni[0])]||{};
   const bi=bloky().findIndex(b=>b[0]===dni[0]); const pism=String.fromCharCode(65+(bi<0?0:bi)); const vari=DNI[(dni[0]+6)%7].slice(0,2);
   let h=`<div class="hero"><button class="close" onclick="zavri()">✕</button><h2>${bi>=0?znakBloku(bi)+" ":""}Plán varenia — Blok ${pism}</h2><div class="subx">${escHtml(vetaBloku(dni))} Navaríš raz, ješ ${dni.length} ${dni.length===1?"deň":(dni.length<5?"dni":"dní")}.</div></div><div class="content2">`;
@@ -6317,11 +6449,11 @@ function planVarenia(di){ const dni=blokDni(di); const den=S.plan[datumPre(dni[0
   // v deň varenia robíš; dopredu sa varí od najdlhšieho (to dlhé beží, kým pripravuješ ostatné).
   const d0=prvyDenDoma(dni); // B3: prvý deň „preč" nemá sloty — plán varenia by bol prázdny
   const sk={dopredu:[],den:[],kup:[]};
-  varenieBloku(dni).forEach(x=>{ x.sl=x.sloty.join(" + "); x.por=Math.max(1,Math.round(x.por)); sk[skladovanie(x.k)].push(x); }); // casMin: 999 = neznámy čas
+  varenieBloku(dni).forEach(x=>{ x.sl=x.sloty.join(" + "); x.por=Math.max(1,Math.round(x.porZobraz)); /* 25. 11.: to isté číslo ako detail (porcie bez % veľkosti) — bolo 7 v pláne, 6 v detaile */ sk[skladovanie(x.k)].push(x); }); // casMin: 999 = neznámy čas
   sk.dopredu.sort((a,b)=>b.min-a.min);
   const riadok=x=>{ const btn=x.k._priloha||jeVyrobok(x.k)?"":`<button class="mini" aria-label="Recept: ${escHtml(x.k.nazov)}" onclick="zavri();otvor('${x.cid}',{di:${x.d0},slot:'${x.sl0}'})">Recept</button>`;
     const rz=skladovanie(x.k)==="dopredu"&&!x.k._priloha&&!jeVyrobok(x.k)&&x.k.kategoria!=="Pečivo"&&!skladajVDen(x.k)&&!/lievan|plack|palacin|chlieb|chlebik|bagel|rozok|muffin|kolac|bucht|rezn|kotlet|burger|pizza|vafl|wafl|sendvic|wrap|toast|bageta/.test(bezDia(x.k.nazov||""))?`<button class="mini" aria-label="Rozdeliť hrniec: ${escHtml(x.k.nazov)}" onclick="rozdelHrniec('${x.cid}',${x.d0})">⚖️ Rozdeliť</button>`:"";
-    const vn=x.k._priloha?"":vegNahradaText(x.k);
+    const vn=x.k._priloha?"":vegNahradaText(x.k,vegPodiel(x.d0,x.sl0));
     return `<div class="sp-row"${vn?' style="flex-wrap:wrap"':""}><span class="pv-nazov"><b>${pripravaVopred(x.k)?"⏰ ":""}${escHtml(x.k.nazov)}</b> <span class="meta2">${escHtml(x.sl)} · ${sklon(x.por,"porcia","porcie","porcií")}${x.min>0&&!jeVyrobok(x.k)?" · ~"+cas(aktMin(x))+(aktMin(x)<x.min?" + vopred":""):""}${skladajVDen(x.k)?" · náplň dopredu, skladaj v deň jedenia":""}${vajceCerstve(x.k)?" · 🍳 vajce urob čerstvé pri jedení":""}</span></span><span class="pv-akcie">${rz}${btn}</span>${vn?`<span class="info" style="flex-basis:100%">${escHtml(vn)}</span>`:""}</div>`; };
   const any=sk.dopredu.length+sk.den.length+sk.kup.length>0;
   const aktMin=x=>(pripravaVopred(x.k)&&x.min>=180)?Math.min(x.min,120):(x.min||0); // čakanie cez noc (namáčanie, marináda) sa v deň varenia nepočíta

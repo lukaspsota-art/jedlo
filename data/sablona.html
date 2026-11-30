@@ -1980,6 +1980,7 @@
         <div class="menu-wrap"><button class="btn" onclick="toggleMenu('m-dom')">⋯ Viac</button>
           <div class="menu" id="m-dom">
             <a onclick="otvorGen();zavriMenu()">⚙️ Nastavenie generovania</a>
+            <a onclick="zavriMenu();otvorVarenieNaraz()">👨‍🍳 Variť naraz (dnes + zajtra)</a>
             <a onclick="dojedzZvysky();zavriMenu()">♻️ Dojedz zvyšky</a>
             <a onclick="prepni('vyziva');zavriMenu()">📊 Výživa za týždeň</a>
           </div>
@@ -2049,6 +2050,7 @@
             <a onclick="vymazPlan();zavriMenu()">🗑 Vyprázdniť týždeň</a>
             <p class="menu-sk" aria-hidden="true">Varenie</p>
             <a onclick="zavriMenu();planVarenia(planDen)">👨‍🍳 Plán varenia</a>
+            <a onclick="zavriMenu();otvorVarenieNaraz()">👨‍🍳 Variť naraz (dnes + zajtra)</a>
             <a onclick="zavriMenu();otvorRozvrh()">🗓️ Rozvrh varenia (bloky)</a>
             <a id="m-plan-ctrl" onclick="prepniPlanCtrl();zavriMenu()">👥 Stravníci a jedlá dňa</a>
             <a onclick="otvorGen();zavriMenu()">⚙️ Nastavenie generovania</a>
@@ -2153,7 +2155,6 @@
         </div>
         <p class="info" id="velkost-nadpis" style="margin:8px 0 4px"><b>Veľkosť písma a tlačidiel</b></p>
         <div class="viac-rezimy" id="velkost-box" role="group" aria-labelledby="velkost-nadpis"></div>
-        <label class="switch"><input type="checkbox" id="p-balenia"> Zobrazovať balenia v nákupe (v zátvorke)</label>
       </details>
       <div class="panel">
         <div class="field"><label>Ktoré jedlá varíte?</label><div id="sloty-box"></div></div>

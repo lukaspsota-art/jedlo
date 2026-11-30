@@ -1551,5 +1551,27 @@ ok("🎲 jedla ráta strukovinu z druhého slotu vlastného bloku, ale nie zo sl
   app._strukZPlanu(0, "Obed"); assert.strictEqual(app.__tyzStruk().cicer, 1);
   app._strukZPlanu(0, "Večera"); assert.ok(!app.__tyzStruk().cicer);
 });
+ok("25. 11.: varenie naraz kríži recepty — kým sa pečie, robí sa iné jedlo; poradie krokov v recepte ostáva", () => {
+  const app = load({});
+  const A = { id: "t-a", nazov: "Pečené", porcie: 2, postup: ["Rúru predhrej na 200 °C.", "Mäso osoľ.", "Peč 40 minút.", "Nechaj 5 minút postáť a podávaj."] };
+  const B = { id: "t-b", nazov: "Šalát", porcie: 2, postup: ["Nakrájaj zeleninu.", "Urob dresing.", "Zmiešaj a podávaj."] };
+  assert.ok(app.krokInfo("Peč 40 minút.").pasiv && !app.krokInfo("Nakrájaj zeleninu.").pasiv && !app.krokInfo("Opeč 3 minúty.").pasiv);
+  const P = app.prelozKroky([{ k: A, fp: 1 }, { k: B, fp: 1 }]);
+  assert.strictEqual(P.kroky.length, 7);
+  const poradie = id => P.kroky.filter(s => s.x.k.id === id).map(s => s.t);
+  assert.strictEqual(JSON.stringify(poradie("t-a")), JSON.stringify(A.postup)); assert.strictEqual(JSON.stringify(poradie("t-b")), JSON.stringify(B.postup));
+  const iPec = P.kroky.findIndex(s => /Peč 40/.test(s.t)), iSal = P.kroky.findIndex(s => /Nakrájaj/.test(s.t));
+  assert.ok(iSal > iPec, "šalát sa má robiť, kým sa pečie: " + P.kroky.map(s => s.t).join(" | "));
+  assert.ok(P.kroky[iSal].bezi.some(b => b.nazov === "Pečené"), "krok nepovie, čo medzitým beží");
+  assert.ok(P.spolu < P.poSebe, P.spolu + " vs " + P.poSebe);
+});
+ok("25. 11.: „slanináda“ nič nenájde, ale prázdny výsledok navrhne „slanina“; nezmysel ani viac slov nič", () => {
+  const app = load({});
+  assert.strictEqual(app.RECEPTY.filter(r => app.hladaSedi(r, "slaninada")).length, 0);
+  const n = app.navrhHladania("slaninada");
+  assert.ok(n && n.slovo === "slanina" && n.n > 0, JSON.stringify(n));
+  assert.strictEqual(app.navrhHladania("xyzqw"), null);
+  assert.strictEqual(app.navrhHladania("kura bez ryze"), null);
+});
 
 spusti().catch(e => { console.error(String(e.message || e)); process.exit(1); });

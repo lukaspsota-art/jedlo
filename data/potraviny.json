@@ -688,7 +688,7 @@
     "tuky": 1,
     "sacharidy": 79,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.85,
     "meso": false,
     "cena100": 0.2,
     "balenie_g": 1000,
@@ -818,7 +818,8 @@
     "meso": false,
     "cena100": 0.45,
     "vlaknina": 2,
-    "sodik": 8
+    "sodik": 8,
+    "kanon": "paprika"
   },
   {
     "kluc": "paprika",
@@ -1181,7 +1182,7 @@
     "tuky": 0,
     "sacharidy": 100,
     "g_za_ks": 20,
-    "hustota": 1,
+    "hustota": 0.85,
     "meso": false,
     "cena100": 0.12,
     "balenie_g": 1000,
@@ -1200,7 +1201,7 @@
     "tuky": 1,
     "sacharidy": 76,
     "g_za_ks": 100,
-    "hustota": 1,
+    "hustota": 0.55,
     "meso": false,
     "cena100": 0.1,
     "balenie_g": 1000,
@@ -1423,7 +1424,7 @@
     "tuky": 29,
     "sacharidy": 0,
     "g_za_ks": 50,
-    "hustota": 1,
+    "hustota": 0.4,
     "meso": false,
     "cena100": 3.5,
     "balenie_g": 100,
@@ -1793,7 +1794,7 @@
     "tuky": 65,
     "sacharidy": 14,
     "g_za_ks": 5,
-    "hustota": 1,
+    "hustota": 0.45,
     "meso": false,
     "cena100": 1.5,
     "balenie_g": 100,
@@ -2081,7 +2082,7 @@
     "tuky": 5,
     "sacharidy": 72,
     "g_za_ks": 100,
-    "hustota": 1,
+    "hustota": 0.45,
     "meso": false,
     "cena100": 0.3,
     "balenie_g": 400,
@@ -2343,7 +2344,7 @@
     "tuky": 0.5,
     "sacharidy": 20,
     "g_za_ks": 240,
-    "hustota": 1,
+    "hustota": 0.8,
     "meso": false,
     "cena100": 0.35,
     "vlaknina": 6,
@@ -2766,7 +2767,7 @@
     "tuky": 1,
     "sacharidy": 79,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.85,
     "meso": false,
     "cena100": 0.3,
     "balenie_g": 1000,
@@ -2785,7 +2786,7 @@
     "tuky": 1,
     "sacharidy": 72,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.73,
     "meso": false,
     "cena100": 0.35,
     "balenie_g": 500,
@@ -3837,7 +3838,7 @@
     "tuky": 1,
     "sacharidy": 60,
     "g_za_ks": 200,
-    "hustota": 1,
+    "hustota": 0.8,
     "meso": false,
     "cena100": 0.45,
     "vlaknina": 10.7,
@@ -4028,7 +4029,7 @@
     "tuky": 2,
     "sacharidy": 20,
     "g_za_ks": 240,
-    "hustota": 1,
+    "hustota": 0.8,
     "meso": false,
     "cena100": 0.35,
     "vlaknina": 7,
@@ -4319,7 +4320,8 @@
     "vlaknina": 2,
     "sodik": 8,
     "balenie_g": 500,
-    "balenie_popis": "500 g"
+    "balenie_popis": "500 g",
+    "kanon": "paprika"
   },
   {
     "kluc": "little gem",
@@ -5410,7 +5412,7 @@
     "tuky": 6,
     "sacharidy": 64,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.75,
     "meso": false,
     "cena100": 1.2,
     "vlaknina": 7,
@@ -10391,7 +10393,7 @@
     "tuky": 0.1,
     "sacharidy": 91,
     "g_za_ks": 10,
-    "hustota": 1,
+    "hustota": 0.55,
     "meso": false,
     "cena100": 0.35,
     "vlaknina": 1,
@@ -10425,7 +10427,7 @@
     "tuky": 6.7,
     "sacharidy": 58,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.45,
     "meso": false,
     "cena100": 0.9,
     "vlaknina": 10.8,
@@ -10631,7 +10633,7 @@
     "tuky": 0,
     "sacharidy": 93,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.65,
     "meso": false,
     "cena100": 1.5,
     "vlaknina": 0,
@@ -10683,7 +10685,7 @@
     "tuky": 0,
     "sacharidy": 100,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.85,
     "meso": false,
     "cena100": 0.12,
     "vlaknina": 0,
@@ -11463,7 +11465,7 @@
     "tuky": 2.3,
     "sacharidy": 73,
     "g_za_ks": null,
-    "hustota": 1,
+    "hustota": 0.8,
     "meso": false,
     "cena100": 0.3,
     "vlaknina": 15.6,
@@ -14562,7 +14564,7 @@
     "tuky": 62,
     "sacharidy": 12,
     "g_za_ks": 5,
-    "hustota": 1,
+    "hustota": 0.45,
     "meso": false,
     "cena100": 1.5,
     "vlaknina": 6.5,
@@ -15688,7 +15690,8 @@
     "balenie_g": 250,
     "balenie_popis": "fľaša 250 ml",
     "vlaknina": 0,
-    "sodik": 45
+    "sodik": 45,
+    "kanon": "acidofilné mlieko"
   },
   {
     "kluc": "cmar balenie",
@@ -15707,7 +15710,8 @@
     "balenie_g": 250,
     "balenie_popis": "fľaša 250 ml",
     "vlaknina": 0,
-    "sodik": 55
+    "sodik": 55,
+    "kanon": "cmar"
   },
   {
     "kluc": "jogurtovy napoj jahodovy balenie",
@@ -16159,7 +16163,8 @@
     "balenie_g": 40,
     "balenie_popis": "vrecko 40 g",
     "vlaknina": 6.7,
-    "sodik": 3
+    "sodik": 3,
+    "kanon": "vlašské orechy"
   },
   {
     "kluc": "kesu prazene solene balenie",
@@ -16252,7 +16257,8 @@
     "balenie_g": 30,
     "balenie_popis": "vrecko 30 g",
     "vlaknina": 6,
-    "sodik": 10
+    "sodik": 10,
+    "kanon": "tekvicové semien"
   },
   {
     "kluc": "studentska zmes orechov a hrozienok balenie",
@@ -16290,7 +16296,8 @@
     "balenie_g": 40,
     "balenie_popis": "vrecko 40 g",
     "vlaknina": 7,
-    "sodik": 10
+    "sodik": 10,
+    "kanon": "sušené marhule"
   },
   {
     "kluc": "susene datle bez kostky balenie",
@@ -16324,7 +16331,8 @@
     "balenie_g": 40,
     "balenie_popis": "vrecko 40 g",
     "vlaknina": 4,
-    "sodik": 10
+    "sodik": 10,
+    "kanon": "hrozienka"
   },
   {
     "kluc": "susene brusnice balenie",
@@ -16341,7 +16349,8 @@
     "balenie_g": 30,
     "balenie_popis": "vrecko 30 g",
     "vlaknina": 5,
-    "sodik": 5
+    "sodik": 5,
+    "kanon": "sušené brusnice"
   },
   {
     "kluc": "banan balenie",
@@ -16358,7 +16367,8 @@
     "balenie_g": 120,
     "balenie_popis": "1 ks (120 g)",
     "vlaknina": 2.6,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "banán"
   },
   {
     "kluc": "jablko balenie",
@@ -16375,7 +16385,8 @@
     "balenie_g": 150,
     "balenie_popis": "1 ks (150 g)",
     "vlaknina": 2.4,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "jablk"
   },
   {
     "kluc": "mandarinky balenie",
@@ -16392,7 +16403,8 @@
     "balenie_g": 140,
     "balenie_popis": "2 ks (140 g)",
     "vlaknina": 1.8,
-    "sodik": 2
+    "sodik": 2,
+    "kanon": "mandarínka"
   },
   {
     "kluc": "pomaranc balenie",
@@ -16409,7 +16421,8 @@
     "balenie_g": 180,
     "balenie_popis": "1 ks (180 g)",
     "vlaknina": 2.4,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "pomaranč"
   },
   {
     "kluc": "hruska balenie",
@@ -16426,7 +16439,8 @@
     "balenie_g": 170,
     "balenie_popis": "1 ks (170 g)",
     "vlaknina": 3.1,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "hruška"
   },
   {
     "kluc": "kiwi balenie",
@@ -16443,7 +16457,8 @@
     "balenie_g": 150,
     "balenie_popis": "2 ks (150 g)",
     "vlaknina": 3,
-    "sodik": 3
+    "sodik": 3,
+    "kanon": "kiwi"
   },
   {
     "kluc": "hrozno balenie",
@@ -16460,7 +16475,8 @@
     "balenie_g": 150,
     "balenie_popis": "balenie 150 g",
     "vlaknina": 0.9,
-    "sodik": 2
+    "sodik": 2,
+    "kanon": "hrozno"
   },
   {
     "kluc": "cucoriedky balenie",
@@ -16477,7 +16493,8 @@
     "balenie_g": 125,
     "balenie_popis": "vanička 125 g",
     "vlaknina": 2.4,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "čučoriedk"
   },
   {
     "kluc": "jahody balenie",
@@ -16494,7 +16511,8 @@
     "balenie_g": 250,
     "balenie_popis": "vanička 250 g",
     "vlaknina": 2,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "jahody"
   },
   {
     "kluc": "cherry paradajky balenie",
@@ -16546,7 +16564,8 @@
     "balenie_g": 300,
     "balenie_popis": "2 ks (300 g)",
     "vlaknina": 2.1,
-    "sodik": 3
+    "sodik": 3,
+    "kanon": "paprika"
   },
   {
     "kluc": "rozok biely balenie",
@@ -16584,7 +16603,8 @@
     "balenie_g": 60,
     "balenie_popis": "1 ks (60 g)",
     "vlaknina": 3,
-    "sodik": 480
+    "sodik": 480,
+    "kanon": "žemľa"
   },
   {
     "kluc": "maslovy croissant balenie",
@@ -16623,7 +16643,8 @@
     "balenie_g": 60,
     "balenie_popis": "1 ks (60 g)",
     "vlaknina": 6,
-    "sodik": 480
+    "sodik": 480,
+    "kanon": "grahamový rožok"
   },
   {
     "kluc": "celozrnny chlieb balenie",
@@ -16642,7 +16663,8 @@
     "balenie_g": 70,
     "balenie_popis": "2 plátky (70 g)",
     "vlaknina": 7,
-    "sodik": 500
+    "sodik": 500,
+    "kanon": "celozrnný chlieb"
   },
   {
     "kluc": "ryzove chlebicky balenie",
@@ -16659,7 +16681,8 @@
     "balenie_g": 24,
     "balenie_popis": "3 ks (24 g)",
     "vlaknina": 2,
-    "sodik": 10
+    "sodik": 10,
+    "kanon": "ryžové chlebíčky"
   },
   {
     "kluc": "kukuricne chlebicky balenie",
@@ -17783,7 +17806,8 @@
     "balenie_g": 100,
     "balenie_popis": "balenie 100 g",
     "vlaknina": 0,
-    "sodik": 800
+    "sodik": 800,
+    "kanon": "krabie tyčinky"
   },
   {
     "kluc": "udene tofu balenie",
@@ -17937,7 +17961,8 @@
     "balenie_g": 30,
     "balenie_popis": "balenie 30 g",
     "vlaknina": 8,
-    "sodik": 10
+    "sodik": 10,
+    "kanon": "para orechy"
   },
   {
     "kluc": "lupane slnecnicove semienka balenie",
@@ -18041,7 +18066,8 @@
     "balenie_g": 150,
     "balenie_popis": "1 kus ~150 g",
     "vlaknina": 1.7,
-    "sodik": 0
+    "sodik": 0,
+    "kanon": "nektarink"
   },
   {
     "kluc": "broskyna balenie",
@@ -18058,7 +18084,8 @@
     "balenie_g": 150,
     "balenie_popis": "1 kus ~150 g",
     "vlaknina": 1.5,
-    "sodik": 0
+    "sodik": 0,
+    "kanon": "broskyn"
   },
   {
     "kluc": "slivky balenie",
@@ -18075,7 +18102,8 @@
     "balenie_g": 250,
     "balenie_popis": "balenie 250 g",
     "vlaknina": 1.5,
-    "sodik": 0
+    "sodik": 0,
+    "kanon": "slivk"
   },
   {
     "kluc": "maliny balenie",
@@ -18092,7 +18120,8 @@
     "balenie_g": 125,
     "balenie_popis": "balenie 125 g",
     "vlaknina": 6.5,
-    "sodik": 0
+    "sodik": 0,
+    "kanon": "malin"
   },
   {
     "kluc": "nakrajany ananas balenie",
@@ -18160,7 +18189,8 @@
     "balenie_g": 200,
     "balenie_popis": "zväzok 200 g",
     "vlaknina": 1.6,
-    "sodik": 0
+    "sodik": 0,
+    "kanon": "reďkovky"
   },
   {
     "kluc": "zeleninovy mix na chrumkanie balenie",
@@ -18208,7 +18238,8 @@
     "balenie_g": 250,
     "balenie_popis": "balenie 250 g",
     "vlaknina": 2,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "marhule"
   },
   {
     "kluc": "čerešne balenie",
@@ -18225,7 +18256,8 @@
     "balenie_g": 200,
     "balenie_popis": "balenie 200 g",
     "vlaknina": 1.6,
-    "sodik": 1
+    "sodik": 1,
+    "kanon": "čerešn"
   },
   {
     "kluc": "mango kus balenie",
@@ -18573,7 +18605,8 @@
     "balenie_g": 50,
     "balenie_popis": "vrecko 50 g",
     "vlaknina": 7,
-    "sodik": 3
+    "sodik": 3,
+    "kanon": "sušené slivky"
   },
   {
     "kluc": "tvarohový dezert čokoládový balenie",
@@ -24243,7 +24276,7 @@
     "bielkoviny": 3,
     "tuky": 0.8,
     "sacharidy": 6.3,
-    "g_za_ks": null,
+    "g_za_ks": 30,
     "hustota": 1,
     "meso": false,
     "cena100": 1.5,

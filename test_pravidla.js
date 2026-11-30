@@ -299,7 +299,7 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
   nadpis("\nD6 — pantry staples vždy v nákupe");
   ok("každá surovina naplánovaného receptu je v nákupe — aj tá „podľa chuti“ (soľ, olej, korenie)", () => {
     const { grp, notes } = nak.nakupPolozky();
-    const kluce = new Set([...Object.keys(grp), ...Object.keys(notes)]);
+    const kluce = new Set([...Object.keys(grp), ...Object.keys(grp).map(k => k.split("|")[0]), ...Object.keys(notes)]); // riadok môže niesť formu: „tuniak|konzerva“
     const chyba = [];
     nak.planovaneRecepty().forEach(r => (r.ingrediencie || []).forEach(i => {
       const p = nak.najdiPotravinu(i.nazov);
@@ -434,7 +434,8 @@ Promise.all([zber(), appSPlanom()]).then(async ([tyzdne, nak]) => {
         sl.forEach(s => { const f = a.pf(di, s); if (f < a.FAKTOR_SLOT_MIN - 1e-9 || f > a.FAKTOR_SLOT_MAX + 1e-9) mimoMedzi++; });
         // navarené množstvo dňa = dopyt domácnosti (4300 kcal), aj keď majú jedlá rôzne faktory
         const nav = sl.reduce((x, s) => x + a.mealKcal(a.slotIds(di, s)) * a.pocetPorciiDna(di, s) * a.pf(di, s), 0);
-        if (Math.abs(nav / 4300 - 1) > 0.02) dopytZle++; }
+        // deň s pevnou porciou (v35: celý kus) dorovnáva len zvyšok a môže naraziť na strop faktora — kryje ho D11 (±10 % a priznanie)
+        if (!sl.some(s => a.pevnySlot(di, s)) && Math.abs(nav / 4300 - 1) > 0.02) dopytZle++; }
     }
     ok(`2500 kcal: deň v ±10 % cieľa (${vPasme}/${dni})`, () => assert.strictEqual(vPasme, dni));
     ok(`jedlá dňa majú rôzne veľkosti porcie aspoň niekde (${rozne}/${dni} dní)`, () => assert.ok(rozne > 0));

@@ -173,12 +173,14 @@ module.exports = {
     // faktor sa dá upraviť a prejaví sa v súčte
     const pred = await page.evaluate(() => document.querySelector("#plan-table tr.suma td:nth-child(2)").textContent.trim());
     await page.evaluate(() => {
-      const iso = datumPre(0); const sl = slotyDna(0)[0];
+      // v35: pevná porcia (sendvič, kúpený výrobok) ručnú veľkosť zámerne ignoruje — ber prvý škálovateľný slot
+      const iso = datumPre(0); const sl = slotyDna(0).find((s) => slotIds(0, s).length && !pevnySlot(0, s));
       S.planF[iso] = S.planF[iso] || {}; S.planF[iso][sl] = 1.5; S.planM[iso] = S.planM[iso] || {}; S.planM[iso][sl] = 1.5; save(); renderPlan(); // kolo 4: štítok len pri ručnej veľkosti
     });
     const po = await page.evaluate(() => document.querySelector("#plan-table tr.suma td:nth-child(2)").textContent.trim());
     await t.ok(pred !== po, "zmena veľkosti porcie sa prejaví v dennom súčte", `${pred} → ${po}`);
-    const kcTxt = await page.evaluate(() => document.querySelector("#plan-table .plan-cell .kc").textContent);
+    const kcTxt = await page.evaluate(() => { const sl = slotyDna(0).find((s) => slotIds(0, s).length && !pevnySlot(0, s));
+      return document.querySelector('#plan-table .plan-cell[data-bunka="0-' + sl + '"] .kc').textContent; });
     // v34: faktor má skoro každé jedlo — namiesto „porcie 110 %“ (žargón v každej bunke) bunka povie slovom
     await t.ok(/(väčšia|menšia) porcia/.test(kcTxt), "bunka s upraveným faktorom povie „väčšia/menšia porcia“", kcTxt);
 
