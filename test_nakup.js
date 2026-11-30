@@ -996,5 +996,21 @@ ok("#11: záporná zásoba sa v špajzi prizná; id zásoby ide do onclick vždy
   const html = app.spRow({ id: "1);alert(1);(", nazov: "X", mnozstvo: 1, jednotka: "g" });
   assert.ok(!/alert/.test(html) && /upravZasobu\(0,-1\)/.test(html), html);
 });
+ok("bod 2 (1. 12.): kúpený snack = 1 ks každému prítomnému na deň, s dorovnaním aj bez (Ja 1800 / Osoba 2 1400)", () => {
+  const { load } = require("./test_harness");
+  for (const cielMode of [true, false]) {
+    const a = load({ stav: { viewOd: "2026-11-30", blokMode: true, hranice: [true, false, true, false, false, true, false],
+      genCfg: { zachovat: false, cielMode, filtre: [] },
+      profil: { osoby: 2, kcal: 1800, stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1400, mimo: "Snack" }] } } });
+    const dni = { "kup-grecky-jogurt-nula": [5, 6], "kup-varene-vajcia": [0, 1] }; // víkend obaja doma, Po–Ut Osoba 2 snack v práci
+    for (const id in dni) dni[id].forEach(di => { a.S.plan[a.datumPre(di)] = { "Raňajky": ["ranajkovy-toast-s-vajcom-a-avokadom"], "Obed": ["kuraci-paprikas"], "Večera": ["segedinsky-gulas"], "Snack": [id] }; });
+    a.rescaleDen([0, 1, 5, 6]);
+    const ks = id => { const p = a.najdiPotravinu(a.receptById(id).ingrediencie[0].nazov), k = (a.kanonPotr(p.kluc) || p).kluc;
+      const G = Object.values(a.nakupPolozky().grp).find(g => g.p && g.p.kluc === k); return Object.values(G.pocty).reduce((x, y) => x + y, 0); };
+    assert.strictEqual(ks("kup-grecky-jogurt-nula"), 4, "jogurt: 2 dni × 2 osoby");
+    assert.strictEqual(ks("kup-varene-vajcia"), 2, "vajcia: 2 dni × len Ja (Osoba 2 je mimo domu)");
+    a.stravniciList().forEach(p => assert.strictEqual(a.porciaOsoby(p, 5, "Snack"), 1, "Výživa: celý kus, nie pomer kcal"));
+  }
+});
 
 console.log("\nOK — " + bezov + " kontrol prešlo.");
