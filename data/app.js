@@ -4906,6 +4906,7 @@ function zobrazMnozstvo(G,kratko){
   // Kusy sa kupujú NAHOR a až na súčte: „Červená čakanka 1,32 ks" je 2 ks, nie 1 (o 24 % menej).
   // Tolerancia 1e-6 len pre šum zo škálovania porcií (2,0000001 ks nie je 3 ks).
   const kusov=x=>Math.max(1,Math.ceil(x-1e-6));
+  const na10=x=>x>=10?Math.round(x/10)*10:Math.round(x); // 1. 12.: gramy a ml na desiatky — „444 g" v obchode nikto neváži
   if(!G.matched){ const cnt=rodinaJednotky(G.jednotka)==="pocet"; const val=cnt?kusov(G.raw):Math.round(G.raw*10)/10; return fmt(val)+(G.jednotka?" "+escHtml(G.jednotka):""); }
   const p=G.p;
   // počítateľné len keď sú počítateľné VŠETKY zdroje — inak riadok hlási „12 ks" pri receptoch,
@@ -4914,19 +4915,22 @@ function zobrazMnozstvo(G,kratko){
   if(G.hasKs && !G.hasG && !G.hasMl && poc.length===1){
     const n=kusov(G.pocty[poc[0]]);
     const g=Math.round(G.grams);
-    return fmt(n)+" "+jednotkaSklon(n,poc[0])+(g>0&&!kratko?` <span class="info">(≈ ${fmt(g)} g)</span>`:"");
+    return fmt(n)+" "+jednotkaSklon(n,poc[0])+(g>0&&!kratko?` <span class="info">(≈ ${fmt(na10(g))} g)</span>`:"");
   }
   // N-obchod: mililitre dávajú v obchode zmysel len pri tekutine. „Pekinská kapusta 750 ml"
   // (3 šálky) alebo „Sušený cesnak 36 ml" (7 ČL) je nezmysel — pevnú surovinu vypíš v gramoch.
   // Olej, šťava, ocot či mlieko sú v ml aj keď ich recept zadal v gramoch („Olivový olej 4 g").
-  if((G.hasMl && !G.hasG && jeTekutina(p)) || (G.grams>0 && jeLiata(p))){ return fmt(Math.round(G.grams/(p.hustota||1)))+" ml"; }
+  if((G.hasMl && !G.hasG && jeTekutina(p)) || (G.grams>0 && jeLiata(p))){ return fmt(na10(G.grams/(p.hustota||1)))+" ml"; }
   // B5+: gramáž sa nedopočítala (neznáma jednotka / kus bez g_za_ks). „0 g" by klamalo — vypíš,
   // čo recepty naozaj pýtajú, v ich vlastných jednotkách.
   if(!(G.grams>0) && G.ziadane>0){
     const podlaJed={}; (G.zdroje||[]).forEach(z=>{ const jj=z.jednotka||"?"; podlaJed[jj]=(podlaJed[jj]||0)+z.mn; });
     return Object.keys(podlaJed).map(jj=>fmt(Math.round(podlaJed[jj]*100)/100)+" "+escHtml(jj)).join(" + ");
   }
-  return fmt(Math.round(G.grams))+" g";
+  // Recept pýta časť v kusoch („Cibuľa 1 ks“) a časť v gramoch → riadok je v gramoch, kusy sú z TEJ ISTEJ hmotnosti
+  // (do 1. 12. svietilo „do jedál 1 ks“ pri potrebe 313 g).
+  const ksPri=G.hasKs&&p.g_za_ks>=50&&G.grams>0&&!kratko?` <span class="info">(≈ ${fmt(kusov(G.grams/p.g_za_ks))} ks)</span>`:"";
+  return fmt(na10(G.grams))+" g"+ksPri;
 }
 // C7: poradie oddelení v nákupe = poradie regálov v obchode. Musí obsahovať VŠETKY oddelenia,
 // ktoré sa v potraviny.json vyskytujú, inak osamotené („Mrazené", „Alkohol") vypadnú až za „Ostatné".

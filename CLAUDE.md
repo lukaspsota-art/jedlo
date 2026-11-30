@@ -1188,7 +1188,7 @@ diabetik 9, prístupnosť 8,5, ovládanie 9, vizuál 9,5, pocit 9,5)
   za deň". Kryje `test_porcie.js` (koniec) a `test_pravidla.js` D11.
 
 ### v35 — nákup bez balení, formy surovín, porcie nahor (24.–25. 11. 2026)
-- **Nákup neukazuje balenia** (výslovná voľba): `nakupMnozstvo(G)` = `zobrazMnozstvo(G)` — „444 g“, „14 ks (≈ 760 g)“,
+- **Nákup neukazuje balenia** (výslovná voľba): `nakupMnozstvo(G)` = `zobrazMnozstvo(G)` — „440 g“ (g a ml na desiatky od 1. 12.; pri zdrojoch v ks aj „(≈ 3 ks)“), „14 ks (≈ 760 g)“,
   „292 ml“. Prepínač `#p-balenia` je zo Nastavení preč (`S.profil.balenia` ostáva len pre nevykresľovanú cenu).
   Riadok nemá `balG`, takže odškrtnutie aj „📥 Kúpené do špajze“ zapíšu presné kúpené množstvo, nie celé balenie;
   rast plánu po odškrtnutí = „dokúpiť +X“. `nakupBalenie`/`cenaTyzdna("balenia")` ďalej slúžia generátoru a

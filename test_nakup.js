@@ -951,7 +951,7 @@ ok("#6 (24. 11.): riadok je presná hmotnosť, nie balenie; výrobok „1 ks“ 
     { nazov: "Citrónová šťava", mnozstvo: 45, jednotka: "g" }, { nazov: "Mäta", mnozstvo: 8, jednotka: "list" }]);
   planujVarky([[0, "Obed", r]]);
   const c = vRiadok(null, "Cibuľa");
-  assert.strictEqual(c.mnoz, "<b>444 g</b>", "cibuľa: " + c.mnoz);
+  assert.strictEqual(c.mnoz, "<b>440 g</b>", "cibuľa (od 1. 12. na desiatky): " + c.mnoz);
   const h = vRiadok(null, "Hruška");
   assert.ok(h, "názov výrobku si nechal „, balenie …“: " + app.nakupItems().map(x => x.nazov).join(", "));
   assert.ok(/^\d+ ks \(≈ \d+ g\)$/.test(cistyText(h.mnoz)), "hruška: " + cistyText(h.mnoz));
@@ -995,6 +995,22 @@ ok("#11: záporná zásoba sa v špajzi prizná; id zásoby ide do onclick vždy
   assert.ok(/záporné/.test(app.spRow({ id: 3, nazov: "Ryža", mnozstvo: -500, jednotka: "g", miesto: "Špajza" })));
   const html = app.spRow({ id: "1);alert(1);(", nazov: "X", mnozstvo: 1, jednotka: "g" });
   assert.ok(!/alert/.test(html) && /upravZasobu\(0,-1\)/.test(html), html);
+});
+ok("bod 3 (1. 12.): nákup len množstvá — g/ml na desiatky, kusy celé, cibuľa 1 ks + 203 g = „310 g (≈ 3 ks)“, nikde balenie", () => {
+  const r = fakeRecept("Cibuľa zmes", [{ nazov: "Cibuľa", mnozstvo: 1, jednotka: "ks" }, { nazov: "Cibuľa", mnozstvo: 203, jednotka: "g" },
+    { nazov: "Mlieko", mnozstvo: 333, jednotka: "ml" }, { nazov: "Vajcia", mnozstvo: 3, jednotka: "ks" }]);
+  planujVarky([[0, "Obed", r]]);
+  const c = vRiadok(null, "Cibuľa");
+  assert.strictEqual(cistyText(c.mnoz), "310 g (≈ 3 ks)", "cibuľa: " + cistyText(c.mnoz));
+  assert.ok(/^\d*0 ml$/.test(cistyText(vRiadok(null, "Mlieko").mnoz)), "mlieko: " + cistyText(vRiadok(null, "Mlieko").mnoz));
+  assert.ok(/^\d+ ks \(≈ \d*0 g\)$/.test(cistyText(vRiadok(null, "Vajcia").mnoz)), "vajcia: " + cistyText(vRiadok(null, "Vajcia").mnoz));
+  planujVarky(["kuraci-paprikas", "segedinsky-gulas", "ranajkovy-toast-s-vajcom-a-avokadom", "kup-grecky-jogurt-nula", "kup-syrove-nite"]
+    .map((id, i) => [i % 3, ["Obed", "Večera", "Raňajky", "Snack", "Snack"][i], app.receptById(id)]));
+  const mn = app.nakupItems(null).filter(x => !x.pozn).map(x => cistyText(x.mnoz)), txt = app.nakupText().join("\n");
+  assert.ok(!/\d\s*×|balen/i.test(txt + mn.join("\n")), "balenie v nákupe: " + mn.concat(txt.split("\n")).filter(l => /\d\s*×|balen/i.test(l)).slice(0, 3).join(" | "));
+  const zle = mn.filter(t => (t.match(/(\d+) (g|ml)\b/g) || []).some(m => { const n = parseInt(m); return n >= 10 && n % 10; }));
+  assert.strictEqual(zle.length, 0, "gramy/ml nie na desiatky: " + zle.slice(0, 3).join(" | "));
+  assert.ok(mn.length > 5, "plán je prázdny: " + mn.length);
 });
 ok("bod 2 (1. 12.): kúpený snack = 1 ks každému prítomnému na deň, s dorovnaním aj bez (Ja 1800 / Osoba 2 1400)", () => {
   const { load } = require("./test_harness");
