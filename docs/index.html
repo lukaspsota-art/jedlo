@@ -1966,7 +1966,7 @@
 
     <div class="view active" id="v-domov">
       <h2 class="h" id="pozdrav">Dobrý deň</h2>
-      <p class="sub" id="datum-sub">aktualizované 30.11.2026</p>
+      <p class="sub" id="datum-sub">aktualizované 19.12.2026</p>
       <!-- Poradie Domova je zámerné: prvý viewport patrí tomu, PREČO sa appka otvára —
            čo dnes variť a čo dnes ješ. Dlaždice s metrikami a panel „Pre koho varíš"
            (čo sú nastavenia domácnosti, nie obsah) idú pod primárnu akciu. Predtým
@@ -4708,7 +4708,9 @@ function pocetPorcii(di){
   // (predtým 175 kcal → 1 porcia, 222 kcal → 6,53 porcie = 7× drahší nákup)
   if(!(S.genCfg&&S.genCfg.cielMode)) return n;
   const naplnene=slotyDna(di).filter(sl=>slotIds(di,sl).length).length;
-  if(naplnene<2) return n; // jedno jedlo ešte nie je celý deň — nedorovnávaj ho na denný cieľ
+  // jedno jedlo ešte nie je celý deň — nedorovnávaj ho na denný cieľ. 18. 12.: súčet pomerov kcal
+  // (= súčet porciaOsoby/pf), nie počet ľudí — inak 1800+1300 kcal navarilo 2 porcie na zjedených 1,72.
+  if(naplnene<2){ const hlK=+(st[0]&&st[0].kcal)||CIEL_DEF; return st.reduce((a,p)=>a+(+p.kcal||hlK)/hlK,0); }
   const dopyt=st.reduce((a,p)=>a+(p.kcal||S.profil.kcal||CIEL_DEF),0)*podielDna(di);
   return Math.min(n*2, dopyt/base); } // B8: strop = 2× počet stravníkov
 function mnozMult(di,slot){ return porcieSlot(di,slot)*pf(di,slot); }
@@ -4782,7 +4784,10 @@ function pocetPorciiDna(di,slot){
   // svojmu faktoru a deň spolu ostane presne dopyt domácnosti (D7).
   // v35: deň s pevnou porciou — súčet porcií po osobách (pevný slot = 1 kus každému prítomnému)
   if(slot!==undefined&&(_maPevne(di)||_maKusy(di))) return stravniciList().reduce((a,p)=>a+porciaOsoby(p,di,slot),0)/f;
-  return pocetPorcii(di)/(_autoPorcie(di)?priemernyFaktorDna(di):f)*vahaPritomnych(di,slot); }
+  // 18. 12.: deň s jediným jedlom pri dorovnávaní — pocetPorcii je tu súčet porcií po osobách, nie denný
+  // dopyt, takže „%" porcie musí množstvo zväčšiť ako na tanieri (porciaOsoby), nie sa vydeliť.
+  const jedine=!_autoPorcie(di)&&!!(S.genCfg&&S.genCfg.cielMode)&&baseDayKcal(di)>0;
+  return pocetPorcii(di)/(_autoPorcie(di)?priemernyFaktorDna(di):jedine?1:f)*vahaPritomnych(di,slot); }
 function _autoPorcie(di){ return !!(S.genCfg&&S.genCfg.cielMode) && baseDayKcal(di)>0 && slotyDna(di).filter(sl=>slotIds(di,sl).length).length>=2; }
 function priemernyFaktorDna(di){ let k=0,kf=0; slotyDna(di).forEach(sl=>{ const x=mealKcal(slotIds(di,sl)); k+=x; kf+=x*pfAuto(di,sl); }); return k>0?kf/k:1; } // ručne väčšia porcia nezmenší ostatné jedlá dňa
 function porcieSlot(di,slot){ const d=S.slotPpl&&S.slotPpl[datumPre(di)]; const o=d&&d[slot]; return (o>0)?(o/pf(di,slot)):pocetPorciiDna(di,slot); }
@@ -4816,8 +4821,12 @@ function varenieBloku(dni){ const out=[], m={};
   return out; }
 function porcieSlotBlok(di,slot,cid){ const dni=denyBloku(di).filter(d=>slotyDna(d).includes(slot) && (cid==null||slotIds(d,slot).includes(cid)));
   // 25. 11.: Math.round varil 1 porciu na 1,45 potrebnej (jeden stravník mimo domu → o 30 % jedla menej).
-  // Nahor s toleranciou 0,25: manko najviac štvrť porcie, prebytok najviac tri štvrte.
-  return Math.max(1,Math.ceil((dni.length?dni:[di]).reduce((a,d)=>a+porcieSlot(d,slot),0)-0.25)); }
+  // 18. 12.: zaokrúhlenie nahor (ceil −0,25) varilo pri 1,72 os./deň o ~17 % viac, než sa zje. Varí sa
+  // presne toľko, koľko sa zje (na 0,01 porcie); množstvá sú v gramoch, kusové suroviny zaokrúhľuje nákup.
+  // Volajúci násobia výsledok pf(di,slot), preto sa každý deň váži vlastným faktorom a delí faktorom di —
+  // inak blok s rôznym % porcie po dňoch (23. 12. 100 %, 24. 12. 105 %) navaril o ~5 % mimo.
+  const fd=pf(di,slot)||1;
+  return Math.max(0.01,Math.round((dni.length?dni:[di]).reduce((a,d)=>a+porcieSlot(d,slot)*pf(d,slot)/fd,0)*100)/100); }
 function jeSendvic(r){ const b=ranajkyBaza(r); if(["tortilla","bageta","toast","rožok","bagel"].includes(b))return true; const t=(r.tagy||[]).join(" ").toLowerCase(); return t.includes("wrap")||t.includes("sendvič")||t.includes("sendvic"); }
 // Faktor veľkosti porcie (0,85–1,15) sa v bunke plánu MUSÍ pomenovať. Holé „110 %" vedľa kcal
 // nikto nevysvetlí a jediné vysvetlenie bolo v title, teda na telefóne nedosiahnuteľné.

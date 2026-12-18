@@ -231,3 +231,25 @@ console.log("OK — porcie z plánu:", porcie, "× " + Math.round(0.85 * 100) + 
     console.log("OK — nereálna porcia: " + n + " kontrol.");
   }).catch(e => { console.error(e.stack || e); process.exit(1); });
 }
+
+// 18. 12. 2026: navarí sa presne toľko, koľko sa zje (bolo ceil → +17 % pri 1800+1300 kcal).
+// Blok St–Pi: St+Št plné dni, Pi len večera s ručným % porcie 105 %.
+{
+  const { load } = require("./test_harness");
+  const r = (id, kcal, kat) => ({ id, nazov: id, kategoria: kat || "Hlavné jedlo", kuchyna: "", porcie: 1,
+    kcal_na_porciu: kcal, ingrediencie: [{ nazov: "Ryža", mnozstvo: 100, jednotka: "g" }], postup: [], tagy: [] });
+  const a = load({ stav: { viewOd: "2026-11-30", blokMode: true, hranice: [true, false, true, false, false, true, false],
+    genCfg: { zachovat: false, cielMode: true, filtre: [] },
+    profil: { osoby: 2, kcal: 1800, stravnici: [{ nazov: "Ja", kcal: 1800 }, { nazov: "Osoba 2", kcal: 1300 }] } } });
+  a.RECEPTY.push(r("z-ran", 400, "Raňajky"), r("z-obed", 600), r("z-vec", 550));
+  [2, 3].forEach(di => { a.S.plan[a.datumPre(di)] = { "Raňajky": ["z-ran"], "Obed": ["z-obed"], "Večera": ["z-vec"] }; });
+  a.S.plan[a.datumPre(4)] = { "Večera": ["z-vec"] };
+  a.rescaleDen([2, 3]); a.S.planF[a.datumPre(4)] = { "Večera": 1.05 };
+  a.varenieBloku([2, 3, 4]).forEach(x => {
+    let zje = 0; [2, 3, 4].forEach(d => x.sloty.forEach(sl => { if (a.slotIds(d, sl).includes(x.cid))
+      zje += a.stravniciList().reduce((s, p) => s + a.porciaOsoby(p, d, sl), 0); }));
+    // ponytail: tolerancia 2 % — zvyšok je dorovnanie dňa na kcal cieľ (dopyt/base vs pomer kcal), nie zaokrúhlenie
+    assert.ok(Math.abs(x.por - zje) / zje < 0.02, `${x.cid}: navarí ${x.por.toFixed(2)}, zje ${zje.toFixed(2)}`);
+  });
+  console.log("OK — navarí = zje: blok s rôznym % porcie aj dňom s jedným jedlom.");
+}
